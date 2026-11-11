@@ -1,0 +1,3 @@
+{
+  "_comment": "Maps the backend's database-generated Exercise.id (UUID) to a stable engine catalog key. The backend mints these UUIDs per database (backend/app/seed.py), so they cannot be hardcoded here. Entries whose value is not a known catalog key are ignored by exercises/registry.py. Lookup order: (1) exerciseId matches a catalog key directly, (2) exerciseId is found here, (3) unresolved -> exerciseRecognized=false and an UNCERTAIN verdict rather than a guess. To populate: run the backend seed once, read the Exercise.id values, and add them as \"<uuid>\": \"<catalog_key>\". Example shape (keys removed because they are environment-specific): { \"00000000-0000-0000-0000-000000000000\": \"chin_tucks\" }"
+}

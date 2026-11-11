@@ -1,0 +1,51 @@
+"""Pydantic contracts shared across the AI engine."""
+
+from schemas.landmarks import (
+    LANDMARK_ALIASES,
+    POSE_LANDMARK_COUNT,
+    POSE_LANDMARK_NAMES,
+    LandmarkPoint,
+    PoseFrame,
+    is_valid_landmark,
+    landmark_index,
+)
+from schemas.responses import (
+    AnalysisResult,
+    AnalyzeFrameRequest,
+    AnalyzeLandmarksRequest,
+    DetectedDeviation,
+    ErrorResponse,
+    ExerciseListResponse,
+    ExerciseSummary,
+    HealthResponse,
+    JointAngle,
+    LandmarkInput,
+    MovementPhaseInfo,
+    PostureStatus,
+    SessionAnalyzeRequest,
+    Severity,
+)
+
+__all__ = [
+    "LANDMARK_ALIASES",
+    "POSE_LANDMARK_COUNT",
+    "POSE_LANDMARK_NAMES",
+    "LandmarkPoint",
+    "PoseFrame",
+    "is_valid_landmark",
+    "landmark_index",
+    "AnalysisResult",
+    "AnalyzeFrameRequest",
+    "AnalyzeLandmarksRequest",
+    "DetectedDeviation",
+    "ErrorResponse",
+    "ExerciseListResponse",
+    "ExerciseSummary",
+    "HealthResponse",
+    "JointAngle",
+    "LandmarkInput",
+    "MovementPhaseInfo",
+    "PostureStatus",
+    "SessionAnalyzeRequest",
+    "Severity",
+]

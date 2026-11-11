@@ -1,0 +1,147 @@
+# ---------------------------------------------------------------------------
+# 5. ANKLE SPRAIN — ANKLE ALPHABET
+# Condition: "Ankle sprain" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: ankle_alphabet
+name: Ankle Alphabet
+condition: Ankle Sprain
+body_region: Ankle & Foot
+backend_condition_name: Ankle sprain
+backend_exercise_title: Ankle Alphabet
+description: >-
+  With the leg extended, trace the whole alphabet in the air using the big toe.
+  The movement must come from the ankle only — the knee and hip stay still.
+
+# Side view: dorsiflexion and plantarflexion are sagittal-plane motions and
+# the foot must stay fully in frame through the whole alphabet.
+camera:
+  position: side_left
+  framing: Seated with the leg extended — knee, ankle and foot fully visible from the side.
+  min_person_height_ratio: 0.30
+  notes:
+    - Camera at ankle height, roughly a metre away.
+    - The foot travels through the full frame; leave margin around it.
+
+required_landmarks:
+  - left_hip
+  - left_knee
+  - left_ankle
+  - left_foot_index
+optional_landmarks:
+  - left_heel
+
+angles:
+  # Phase signal. Vector ankle->knee points up the shin; ankle->foot_index
+  # points forward along the foot. Neutral reads ~90 deg; pulling the toes up
+  # (dorsiflexion) closes it, pointing the toes (plantarflexion) opens it.
+  - key: ankle_dorsiflexion
+    joint: ankle
+    points: [left_knee, left_ankle, left_foot_index]
+    description: Shin-versus-foot angle across the ankle's sagittal range.
+    targets:
+      - phases: [dorsiflexed]
+        min: 50.0
+        max: 80.0
+      - phases: [neutral]
+        min: 80.0
+        max: 105.0
+      - phases: [plantarflexed]
+        min: 105.0
+        max: 145.0
+
+  # Optional distractor guard: an extended leg must stay extended.
+  - key: knee_extension
+    joint: knee
+    points: [left_hip, left_knee, left_ankle]
+    description: Knee interior angle; ~180 means the leg is extended.
+    targets:
+      - phases: [any]
+        min: 160.0
+        max: 181.0
+
+phases:
+  - key: dorsiflexed
+    description: Toes pulled up towards the shin (letter "A", "B"...).
+    min: 50.0
+    max: 80.0
+  - key: neutral
+    description: Foot at rest, roughly perpendicular to the shin.
+    min: 80.0
+    max: 105.0
+  - key: plantarflexed
+    description: Toes pointed away from the shin (letter "O", "S"...).
+    min: 105.0
+    max: 145.0
+
+phase_signal_angle: ankle_dorsiflexion
+
+# Ankle Alphabet is deliberately NOT repetition-counted: a hand-drawn alphabet
+# is not a periodic oscillation, so forcing it into an angle-oscillation
+# counter would fabricate counts. Session coverage is measured from the
+# distinct phases observed instead.
+repetition:
+  mode: none
+
+rules:
+  - rule_id: ankle_stays_in_pain_free_range
+    description: The foot must stay within the configured working range.
+    joint: ankle
+    kind: angle_range
+    angle_key: ankle_dorsiflexion
+    phase: any
+    min: 45.0
+    max: 145.0
+    severity: medium
+    deviation_message: Your ankle has moved outside the comfortable working range.
+    correction_message: Stay within a pain-free range — smaller, slower letters are fine.
+
+  - rule_id: leg_stays_extended
+    description: The knee should not bend to help the foot move.
+    joint: knee
+    kind: angle_range
+    angle_key: knee_extension
+    phase: any
+    min: 160.0
+    max: 181.0
+    severity: low
+    deviation_message: Your knee is bending while you trace.
+    correction_message: Keep the leg extended — move only the ankle.
+
+  - rule_id: foot_visible
+    description: The foot must be fully in frame to see the movement.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your foot is partly outside the camera view.
+    correction_message: Adjust the camera so your whole foot stays in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Good ankle control — keep tracing smoothly.
+    - Nice range of motion.
+  uncertain: We cannot see your foot clearly — move closer or adjust the camera.
+  no_pose: No person detected — sit sideways to the camera with your leg extended.
+
+safety:
+  stop_conditions:
+    - Sharp pain in the ankle
+    - New swelling during the exercise
+  precautions:
+    - Trace slowly and completely; quality beats speed.
+    - Keep the knee still so the ankle does the work.
+  contraindications:
+    - Acute grade II/III sprain before medical clearance
+    - Suspected fracture
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — working-range band and knee-extension band need clinical sign-off.

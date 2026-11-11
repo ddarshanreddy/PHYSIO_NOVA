@@ -1,0 +1,158 @@
+# ---------------------------------------------------------------------------
+# 3. KNEE PAIN — STRAIGHT LEG RAISES
+# Condition: "Patellofemoral pain syndrome" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: straight_leg_raises
+name: Straight Leg Raises
+condition: Knee Pain
+body_region: Knee
+backend_condition_name: Patellofemoral pain syndrome
+backend_exercise_title: Straight Leg Raises
+description: >-
+  Lying on the back with one knee bent, lift the other leg to roughly 45
+  degrees while keeping the knee locked straight, then lower it slowly.
+
+# Supine, side view: hip flexion and knee extension are both sagittal-plane
+# measurements and cannot be scored from a frontal camera.
+camera:
+  position: side_left
+  framing: Lying supine — full body from head to both feet visible from the side.
+  min_person_height_ratio: 0.35
+  notes:
+    - Camera at hip height, perpendicular to the mat.
+    - The supporting (bent) knee must stay in frame as a reference.
+
+required_landmarks:
+  - left_shoulder
+  - left_hip
+  - left_knee
+  - left_ankle
+  - right_hip
+optional_landmarks:
+  - right_knee
+  - right_ankle
+  - left_heel
+
+angles:
+  # Phase signal. With the shoulder vertically above the hip, a leg resting
+  # horizontally reads ~90 deg; raising it 45 deg above horizontal reads ~45 deg.
+  - key: hip_flexion
+    joint: hip
+    points: [left_shoulder, left_hip, left_knee]
+    description: Trunk-to-thigh angle; lowering means the leg is rising.
+    targets:
+      - phases: [start]
+        min: 80.0
+        max: 97.0
+      - phases: [raised]
+        min: 40.0
+        max: 66.0
+
+  # The defining criterion of this exercise: the knee must not bend.
+  - key: knee_extension
+    joint: knee
+    points: [left_hip, left_knee, left_ankle]
+    description: Knee interior angle; ~180 means fully extended.
+    targets:
+      - phases: [any]
+        min: 162.0
+        max: 181.0
+
+phases:
+  - key: start
+    description: Leg resting just above the floor, knee locked.
+    min: 80.0
+    max: 97.0
+  - key: raised
+    description: Leg lifted to the target height, knee still locked.
+    min: 40.0
+    max: 66.0
+
+phase_signal_angle: hip_flexion
+
+repetition:
+  mode: angle_oscillation
+  signal_key: hip_flexion
+  direction: decrease         # raising the leg lowers the angle
+  rest_value: 92.0
+  peak_value: 50.0
+  min_travel: 18.0
+  hysteresis: 6.0
+  min_duration_s: 0.8
+  max_duration_s: 12.0
+
+rules:
+  - rule_id: knee_stays_straight
+    description: The knee must remain extended through the whole lift.
+    joint: knee
+    kind: angle_range
+    angle_key: knee_extension
+    phase: any
+    min: 162.0
+    max: 181.0
+    severity: high
+    deviation_message: Your knee is bending as you lift.
+    correction_message: Lock the knee and lift from the hip — keep the leg straight.
+
+  - rule_id: reach_target_height
+    description: The leg must reach the prescribed raise height.
+    joint: hip
+    kind: angle_range
+    angle_key: hip_flexion
+    phase: raised
+    min: 40.0
+    max: 66.0
+    severity: medium
+    deviation_message: The leg did not reach the target height.
+    correction_message: Raise the straight leg a little higher, then hold briefly.
+
+  - rule_id: lower_under_control
+    description: Returning to the start is part of the repetition.
+    joint: hip
+    kind: angle_range
+    angle_key: hip_flexion
+    phase: start
+    min: 80.0
+    max: 97.0
+    severity: low
+    deviation_message: The leg has not returned to the starting position.
+    correction_message: Lower the leg slowly until it hovers just above the floor.
+
+  - rule_id: landmarks_visible
+    description: Hip and knee must both be resolvable to measure the leg.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your leg is partly outside the camera view.
+    correction_message: Move so your full leg from hip to foot is visible.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Straight lift, nice control.
+    - Good knee lock — keep the movement slow on the way down.
+  uncertain: We cannot see your leg clearly — move back so your whole body is in frame.
+  no_pose: No person detected — lie down sideways to the camera with your whole body visible.
+
+safety:
+  stop_conditions:
+    - Sharp knee pain during the lift
+    - Clicking with pain
+  precautions:
+    - Raise only to a comfortable height.
+    - Keep the supporting knee bent to protect the low back.
+  contraindications:
+    - Acute patellar fracture or dislocation
+    - Post-knee-surgery restrictions from the treating clinician
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — raise-height band, knee-extension band and travel threshold need clinical sign-off.

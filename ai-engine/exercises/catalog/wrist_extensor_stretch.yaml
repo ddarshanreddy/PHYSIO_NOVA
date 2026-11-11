@@ -1,0 +1,159 @@
+# ---------------------------------------------------------------------------
+# 6. TENNIS ELBOW — WRIST EXTENSOR STRETCH
+# Condition: "Tennis elbow" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: wrist_extensor_stretch
+name: Wrist Extensor Stretch
+condition: Tennis Elbow
+body_region: Elbow & Forearm
+backend_condition_name: Tennis elbow
+backend_exercise_title: Wrist Extensor Stretch
+description: >-
+  Extend the arm straight in front, palm down, and gently bend the wrist
+  downwards with the other hand, holding a steady stretch.
+
+# Side view shows both elbow extension and wrist flexion simultaneously; a
+# frontal camera foreshortens the arm and hides the elbow angle.
+camera:
+  position: side_left
+  framing: Seated or standing — shoulder, elbow, wrist and hand visible from the side.
+  min_person_height_ratio: 0.35
+  notes:
+    - Camera at chest height.
+    - The assisting hand must also stay in frame.
+
+required_landmarks:
+  - left_shoulder
+  - left_elbow
+  - left_wrist
+  - left_index
+  - left_ear
+optional_landmarks:
+  - right_wrist
+  - left_thumb
+
+angles:
+  # Phase signal. Vector elbow->wrist continues the forearm; vector
+  # wrist->index follows the hand. Straight line reads ~180; flexing the wrist
+  # downwards closes it.
+  - key: wrist_flexion
+    joint: wrist
+    points: [left_elbow, left_wrist, left_index]
+    description: Forearm-versus-hand angle across the wrist.
+    targets:
+      - phases: [neutral]
+        min: 158.0
+        max: 182.0
+      - phases: [stretched]
+        min: 115.0
+        max: 158.0
+
+  # The stretch only counts if the elbow stays straight.
+  - key: elbow_extension
+    joint: elbow
+    points: [left_shoulder, left_elbow, left_wrist]
+    description: Shoulder-elbow-wrist angle; ~180 means a straight arm.
+    targets:
+      - phases: [any]
+        min: 165.0
+        max: 182.0
+
+distances:
+  # A shrugging shoulder is the usual compensation during a stretch.
+  - key: ear_shoulder_gap
+    joint: shoulder
+    points: [left_ear, left_shoulder]
+    description: Ear-to-shoulder separation; shrugging reduces it.
+
+phases:
+  - key: neutral
+    description: Arm extended, wrist straight, no stretch yet.
+    min: 158.0
+    max: 182.0
+  - key: stretched
+    description: Wrist flexed down and held in the stretch.
+    min: 115.0
+    max: 158.0
+
+phase_signal_angle: wrist_flexion
+
+# Static stretch — there is no oscillation to count. Hold duration is a
+# session-level concern, not a repetition count.
+repetition:
+  mode: none
+
+rules:
+  - rule_id: elbow_stays_straight
+    description: Bending the elbow lets the stretch escape the target tissue.
+    joint: elbow
+    kind: angle_range
+    angle_key: elbow_extension
+    phase: any
+    min: 165.0
+    max: 182.0
+    severity: medium
+    deviation_message: Your elbow is bending during the stretch.
+    correction_message: Straighten the arm fully before applying the stretch.
+
+  - rule_id: wrist_reaches_stretch
+    description: The wrist must actually flex into the stretch band.
+    joint: wrist
+    kind: angle_range
+    angle_key: wrist_flexion
+    phase: stretched
+    min: 115.0
+    max: 158.0
+    severity: medium
+    deviation_message: Your wrist is not flexed far enough into the stretch.
+    correction_message: Gently bend the wrist further down until you feel a mild stretch.
+
+  - rule_id: shoulders_not_shrugged
+    description: Shrugging is a common compensatory strategy.
+    joint: shoulder
+    kind: distance_range
+    distance_key: ear_shoulder_gap
+    phase: any
+    min: 0.06
+    max: 1.0
+    severity: low
+    deviation_message: Your shoulder is rising towards your ear.
+    correction_message: Keep the shoulder relaxed and down.
+
+  - rule_id: landmarks_visible
+    description: Shoulder, elbow and wrist must all be resolvable.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your arm is partly outside the camera view.
+    correction_message: Stand sideways to the camera with your whole arm in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Good straight-arm stretch — hold it steadily.
+    - Nice elbow extension, keep breathing.
+  uncertain: We cannot see your arm clearly — try a side-on camera angle.
+  no_pose: No person detected — stand sideways to the camera with your arm extended.
+
+safety:
+  stop_conditions:
+    - Sharp or burning pain at the outer elbow
+    - Numbness or tingling in the hand
+  precautions:
+    - Hold at a mild stretch; never force the wrist.
+    - Ease off immediately if pain increases.
+  contraindications:
+    - Acute lateral epicondylitis with rest pain
+    - Elbow fracture or dislocation before clearance
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — wrist flexion band, elbow-extension band and shrug gap need clinical sign-off.

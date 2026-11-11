@@ -1,0 +1,155 @@
+# ---------------------------------------------------------------------------
+# 9. PLANTAR FASCIITIS — TOWEL CURL STRETCH
+# Condition: "Plantar fasciitis" (backend/app/seed.py)
+#
+# HONEST LIMITATION, declared in the model rather than papered over:
+# MediaPipe's pose topology has NO toe landmarks (only `foot_index` and
+# `heel`). The actual toe-curling action therefore cannot be observed by the
+# camera at all. This exercise ships with an explicit `unobservable` rule so the
+# engine returns UNCERTAIN for the curl itself instead of inventing a CORRECT
+# verdict from ankle position it happens to see.
+#
+# Repetition counting is likewise disabled: forcing an unobservable motion into
+# an angle-oscillation counter would fabricate counts.
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: towel_stretch
+name: Towel Curl Stretch
+condition: Plantar Fasciitis
+body_region: Ankle & Foot
+backend_condition_name: Plantar fasciitis
+backend_exercise_title: Towel Curl Stretch
+description: >-
+  Seated with the knee bent, place the foot flat on a towel on the floor and
+  curl the toes to pull the towel towards you, then flatten the foot again.
+
+camera:
+  position: side_left
+  framing: Seated — the whole lower leg and foot clearly visible from the side.
+  min_person_height_ratio: 0.30
+  notes:
+    - Camera at ankle height so the foot is not foreshortened.
+    - Towel should lie flat on the floor inside the frame.
+
+required_landmarks:
+  - left_hip
+  - left_knee
+  - left_ankle
+  - left_foot_index
+optional_landmarks:
+  - left_heel
+
+angles:
+  # Stated position only — ankle geometry is a proxy for "foot in the right
+  # place", NOT for the curl itself (see header).
+  - key: ankle_position
+    joint: ankle
+    points: [left_knee, left_ankle, left_foot_index]
+    description: Shin-versus-foot angle; verifies the foot is flat and ready.
+    targets:
+      - phases: [seated_ready]
+        min: 70.0
+        max: 115.0
+
+  # Seated 90/90 — the standard starting posture for this exercise.
+  - key: seated_leg_geometry
+    joint: knee
+    points: [left_hip, left_knee, left_ankle]
+    description: Hip-knee-ankle angle in the seated position.
+    targets:
+      - phases: [any]
+        min: 75.0
+        max: 110.0
+
+phases:
+  - key: seated_ready
+    description: Seated with the foot flat on the towel, ready to curl.
+    min: 70.0
+    max: 115.0
+
+phase_signal_angle: ankle_position
+
+repetition:
+  mode: none
+
+rules:
+  - rule_id: toe_curl_observable
+    description: >-
+      Whether the toes actually curled. Pose estimation cannot see toes, so
+      this criterion is declared unobservable and always returns UNCERTAIN —
+      a deliberately honest answer rather than a fabricated one.
+    joint: toes
+    kind: unobservable
+    phase: any
+    severity: low
+    deviation_message: >-
+      The toe curl itself cannot be verified by the camera.
+    correction_message: >-
+      Judge this part by feel: curl the toes until the arch engages, then
+      flatten the foot. Keep your own count of reps.
+
+  - rule_id: foot_flat_on_floor
+    description: The foot must start flat on the towel rather than hovering.
+    joint: ankle
+    kind: angle_range
+    angle_key: ankle_position
+    phase: seated_ready
+    min: 70.0
+    max: 115.0
+    severity: medium
+    deviation_message: Your foot is not flat on the floor.
+    correction_message: Place the whole foot flat on the towel before curling.
+
+  - rule_id: seated_geometry
+    description: Seated 90/90 starting posture.
+    joint: knee
+    kind: angle_range
+    angle_key: seated_leg_geometry
+    phase: any
+    min: 75.0
+    max: 110.0
+    severity: low
+    deviation_message: Your seated leg position is outside the expected range.
+    correction_message: Sit tall with the knee bent over the ankle.
+
+  - rule_id: foot_visible
+    description: The foot must be in frame to be assessed at all.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your foot is outside the camera view.
+    correction_message: Adjust the camera so your whole foot is visible.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Your foot is positioned correctly.
+  uncertain: >-
+    The toe curl cannot be seen by the camera — curl until your arch engages
+    and count your own repetitions.
+  no_pose: No person detected — sit sideways to the camera with your foot in frame.
+
+safety:
+  stop_conditions:
+    - Sharp heel or arch pain
+    - Pain that worsens after the session
+  precautions:
+    - Start with a light towel; increase resistance gradually.
+    - Do not grip with the toes so hard that the calf cramps.
+  contraindications:
+    - Acute plantar fascia tear
+    - Post foot or ankle surgery restrictions
+
+validation:
+  status: requires_clinical_validation
+  note: >-
+    PLACEHOLDER — position bands need clinical sign-off. Separately, the toe
+    curl is not machine-observable with the current pose topology; a foot/toe
+    keypoint model is required before this exercise can be scored objectively.

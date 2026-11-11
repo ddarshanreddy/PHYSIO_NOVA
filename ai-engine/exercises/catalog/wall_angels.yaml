@@ -1,0 +1,213 @@
+# ---------------------------------------------------------------------------
+# 8. UPPER CROSS SYNDROME — WALL ANGELS
+# Condition: "Upper cross syndrome" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: wall_angels
+name: Wall Angels
+condition: Upper Cross Syndrome
+body_region: Shoulder
+backend_condition_name: Upper cross syndrome
+backend_exercise_title: Wall Angels
+description: >-
+  Stand with the back, head and arms against a wall and slide the arms from a
+  "W" shape up into a "Y", keeping the elbows, wrists and shoulders in contact
+  with the wall throughout.
+
+# Frontal, facing the camera with the back to the wall: the W-to-Y sweep and
+# left/right symmetry are both only measurable from the front.
+camera:
+  position: frontal
+  framing: Standing facing the camera, back to the wall — head, shoulders, hips and both hands visible.
+  min_person_height_ratio: 0.55
+  notes:
+    - Camera at shoulder height, roughly two metres back.
+    - Hands must stay in frame at the top of the slide.
+
+required_landmarks:
+  - left_hip
+  - right_hip
+  - left_shoulder
+  - right_shoulder
+  - left_elbow
+  - right_elbow
+  - left_wrist
+  - right_wrist
+optional_landmarks:
+  - left_index
+  - right_index
+  - nose
+
+angles:
+  # Phase signal (left side). Vector shoulder->hip runs down the torso;
+  # shoulder->elbow runs along the upper arm. At the "W" the upper arm hangs
+  # beside the trunk (small angle); overhead it points up (large angle).
+  - key: left_arm_raise
+    joint: shoulder
+    points: [left_hip, left_shoulder, left_elbow]
+    description: Left upper-arm elevation — W position versus overhead.
+    targets:
+      - phases: [w_position]
+        min: 15.0
+        max: 65.0
+      - phases: [overhead]
+        min: 115.0
+        max: 178.0
+
+  # The right side is scored independently so asymmetry shows up as one failing
+  # rule rather than being averaged away.
+  - key: right_arm_raise
+    joint: shoulder
+    points: [right_hip, right_shoulder, right_elbow]
+    description: Right upper-arm elevation — W position versus overhead.
+    targets:
+      - phases: [w_position]
+        min: 15.0
+        max: 65.0
+      - phases: [overhead]
+        min: 115.0
+        max: 178.0
+
+  # Forearm angle: ~90 in the W, near-straight overhead.
+  - key: left_elbow_flexion
+    joint: elbow
+    points: [left_shoulder, left_elbow, left_wrist]
+    description: Left elbow interior angle across the slide.
+    targets:
+      - phases: [w_position]
+        min: 70.0
+        max: 115.0
+      - phases: [overhead]
+        min: 130.0
+        max: 178.0
+
+  - key: right_elbow_flexion
+    joint: elbow
+    points: [right_shoulder, right_elbow, right_wrist]
+    description: Right elbow interior angle across the slide.
+    targets:
+      - phases: [w_position]
+        min: 70.0
+        max: 115.0
+      - phases: [overhead]
+        min: 130.0
+        max: 178.0
+
+distances:
+  # Shoulder girdle symmetry — one shoulder riding up shows immediately.
+  - key: shoulder_width
+    joint: shoulder
+    points: [left_shoulder, right_shoulder]
+    description: Shoulder-to-shoulder separation (stability reference).
+
+phases:
+  # The mid-slide (roughly 65-115 deg) is deliberately a gap: neither the W
+  # nor the Y, so the engine reports the transition instead of guessing.
+  - key: w_position
+    description: Starting position — elbows down and wide, forearms vertical.
+    min: 15.0
+    max: 65.0
+  - key: overhead
+    description: Arms slid up into the Y with elbows and wrists on the wall.
+    min: 115.0
+    max: 178.0
+
+phase_signal_angle: left_arm_raise
+
+repetition:
+  mode: angle_oscillation
+  signal_key: left_arm_raise
+  direction: increase         # W -> Y raises the arm angle
+  rest_value: 30.0
+  peak_value: 150.0
+  min_travel: 60.0
+  hysteresis: 15.0
+  min_duration_s: 1.0
+  max_duration_s: 15.0
+
+rules:
+  - rule_id: left_arm_reaches_overhead
+    description: The left arm must actually reach the Y.
+    joint: shoulder
+    kind: angle_range
+    angle_key: left_arm_raise
+    phase: overhead
+    min: 115.0
+    max: 178.0
+    severity: medium
+    deviation_message: Your left arm did not reach the overhead position.
+    correction_message: Slide the left arm further up until it is overhead.
+
+  - rule_id: right_arm_reaches_overhead
+    description: The right arm is scored separately so asymmetry is visible.
+    joint: shoulder
+    kind: angle_range
+    angle_key: right_arm_raise
+    phase: overhead
+    min: 115.0
+    max: 178.0
+    severity: medium
+    deviation_message: Your right arm did not reach the overhead position.
+    correction_message: Slide the right arm further up until it is overhead.
+
+  - rule_id: start_from_the_w
+    description: The rep must begin from the proper W shape.
+    joint: elbow
+    kind: angle_range
+    angle_key: left_elbow_flexion
+    phase: w_position
+    min: 70.0
+    max: 115.0
+    severity: low
+    deviation_message: Your elbows are not in the starting W position.
+    correction_message: Drop the elbows down and wide until the forearms are vertical.
+
+  - rule_id: right_elbow_tracking
+    description: The right elbow should follow the same path as the left.
+    joint: elbow
+    kind: angle_range
+    angle_key: right_elbow_flexion
+    phase: any
+    min: 70.0
+    max: 178.0
+    severity: low
+    deviation_message: Your right elbow is out of its working range.
+    correction_message: Keep both elbows moving along the wall together.
+
+  - rule_id: landmarks_visible
+    description: Both arms, shoulders and hips must be in view to judge symmetry.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: One of your arms is outside the camera view.
+    correction_message: Step back so both hands and both hips stay in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Good W-to-Y slide — both arms are tracking together.
+    - Nice control through the full range.
+  uncertain: We cannot see both arms — step back so your hands stay in frame.
+  no_pose: No person detected — stand facing the camera with your full body visible.
+
+safety:
+  stop_conditions:
+    - Shoulder pain or pinching at the top of the slide
+    - Numbness or tingling in the hands
+  precautions:
+    - Keep contact with the wall; do not arch the low back to reach higher.
+    - Slide slowly — range without control does not help.
+  contraindications:
+    - Acute shoulder impingement flare
+    - Recent rotator-cuff repair
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — arm-raise bands, elbow bands and travel threshold need clinical sign-off.

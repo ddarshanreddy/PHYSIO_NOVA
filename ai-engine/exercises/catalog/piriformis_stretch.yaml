@@ -1,0 +1,174 @@
+# ---------------------------------------------------------------------------
+# 7. SCIATICA — PIRIFORMIS STRETCH (seated figure-four)
+# Condition: "Sciatica" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: piriformis_stretch
+name: Piriformis Stretch
+condition: Sciatica
+body_region: Lumbar Spine
+backend_condition_name: Sciatica
+backend_exercise_title: Piriformis Stretch
+description: >-
+  Seated, cross the ankle of one leg over the opposite knee (figure-four), then
+  hinge forwards from the hips until a stretch is felt in the buttock of the
+  crossed leg.
+
+# Frontal: the figure-four shape — ankle resting on the opposite knee — is only
+# legible from the front.
+camera:
+  position: frontal
+  framing: Seated facing the camera — both hips, both knees, the crossed ankle and the shoulders visible.
+  min_person_height_ratio: 0.35
+  notes:
+    - Camera at chest height, square on to the chair.
+    - Keep both knees in frame; one of them is the reference target.
+
+required_landmarks:
+  - left_ear
+  - left_shoulder
+  - left_hip
+  - right_hip
+  - left_knee
+  - right_knee
+  - left_ankle
+optional_landmarks:
+  - right_ankle
+  - left_heel
+
+angles:
+  # Phase signal. Vector shoulder->hip points down the torso; shoulder->ear
+  # points up to the head. An upright trunk reads ~180; hinging forwards from
+  # the hips brings the head forward and closes the angle.
+  - key: trunk_lean
+    joint: trunk
+    points: [left_hip, left_shoulder, left_ear]
+    description: Trunk orientation — upright versus forward hinge.
+    targets:
+      - phases: [upright]
+        min: 166.0
+        max: 184.0
+      - phases: [leaning_forward]
+        min: 140.0
+        max: 166.0
+
+  # The supporting leg should stay put while the trunk hinges.
+  - key: supporting_leg_position
+    joint: hip
+    points: [left_shoulder, left_hip, right_knee]
+    description: Supporting-leg geometry; a large drift means the subject is repositioning instead of hinging.
+    targets:
+      - phases: [any]
+        min: 55.0
+        max: 115.0
+
+distances:
+  # The defining geometric signature of the figure-four: the crossed ankle sits
+  # ON the opposite knee, so the two should be almost touching.
+  - key: ankle_knee_gap
+    joint: hip
+    points: [left_ankle, right_knee]
+    description: Gap between the crossed ankle and the knee it rests on.
+
+phases:
+  - key: upright
+    description: Figure-four set up, trunk tall.
+    min: 166.0
+    max: 184.0
+  - key: leaning_forward
+    description: Hinged forwards from the hips into the buttock stretch.
+    min: 140.0
+    max: 166.0
+
+phase_signal_angle: trunk_lean
+
+# Static stretch — no oscillation to count; hold duration is session-level.
+repetition:
+  mode: none
+
+rules:
+  - rule_id: figure4_position_set_up
+    description: The ankle must actually rest on the opposite knee.
+    joint: hip
+    kind: distance_range
+    distance_key: ankle_knee_gap
+    phase: any
+    min: 0.0
+    max: 0.08
+    severity: medium
+    deviation_message: Your ankle is not resting on the opposite knee.
+    correction_message: Cross the ankle over the opposite knee before leaning forwards.
+
+  - rule_id: controlled_forward_lean
+    description: The trunk must hinge into the stretch band — not beyond it.
+    joint: trunk
+    kind: angle_range
+    angle_key: trunk_lean
+    phase: any
+    min: 140.0
+    max: 184.0
+    severity: medium
+    deviation_message: Your trunk is outside the safe leaning range.
+    correction_message: Hinge forwards from the hips only, keeping the back long.
+
+  - rule_id: reach_the_stretch
+    description: The trunk should actually enter the forward-lean band.
+    joint: trunk
+    kind: angle_range
+    angle_key: trunk_lean
+    phase: leaning_forward
+    min: 140.0
+    max: 166.0
+    severity: low
+    deviation_message: You have not leant far enough to load the stretch.
+    correction_message: Hinge a little further from the hips until the buttock stretches.
+
+  - rule_id: supporting_leg_still
+    description: The supporting leg should not slide to compensate.
+    joint: hip
+    kind: angle_range
+    angle_key: supporting_leg_position
+    phase: any
+    min: 55.0
+    max: 115.0
+    severity: low
+    deviation_message: Your supporting leg has moved out of position.
+    correction_message: Plant the supporting foot and keep that knee steady.
+
+  - rule_id: landmarks_visible
+    description: Both knees, hips and shoulders must be visible.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Part of your seated position is outside the camera view.
+    correction_message: Move back so your shoulders, hips and both knees are in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Good figure-four position — hinge from the hips, not the back.
+    - Nice controlled lean.
+  uncertain: We cannot see your seated position — sit facing the camera with both knees visible.
+  no_pose: No person detected — sit facing the camera with your full body in view.
+
+safety:
+  stop_conditions:
+    - Sharp pain in the buttock or down the leg
+    - New numbness or pins and needles
+  precautions:
+    - Lean only to a mild stretch; nerve symptoms are not a target.
+    - Keep the spine long rather than rounding.
+  contraindications:
+    - Acute disc-related sciatica with radiating pain before medical clearance
+    - Total hip replacement precautions
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — figure-four gap, lean band and supporting-leg band need clinical sign-off.

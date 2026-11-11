@@ -1,0 +1,148 @@
+# ---------------------------------------------------------------------------
+# 2. LOWER BACK PAIN — PELVIC TILTS
+# Condition: "Lower back pain" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: pelvic_tilts
+name: Pelvic Tilts
+condition: Lower Back Pain
+body_region: Lumbar Spine
+backend_condition_name: Lower back pain
+backend_exercise_title: Pelvic Tilts
+description: >-
+  Rock the pelvis posteriorly to flatten the lower back against the floor,
+  then return to neutral, without using the legs or shoulders to generate the
+  movement.
+
+# A side view is essential: the anterior/posterior tilt is invisible from the
+# front because it happens in the sagittal plane.
+camera:
+  position: side_left
+  framing: Lying supine or standing — head, shoulders, hips and knees visible from the side.
+  min_person_height_ratio: 0.40
+  notes:
+    - Camera perpendicular to the body, roughly hip height.
+    - Knees bent keeps the pelvis free to rotate.
+
+required_landmarks:
+  - left_shoulder
+  - right_shoulder
+  - left_hip
+  - right_hip
+  - left_knee
+  - left_ankle
+  - left_ear
+optional_landmarks:
+  - right_knee
+  - right_ankle
+
+angles:
+  # Phase signal. Vertex at the hip; a posterior tilt rotates the pelvis and
+  # closes this angle slightly, an anterior tilt opens it.
+  - key: pelvic_tilt_proxy
+    joint: pelvis
+    points: [left_shoulder, left_hip, left_knee]
+    description: Trunk-to-thigh angle used as a posterior/anterior tilt proxy.
+    targets:
+      - phases: [neutral]
+        min: 92.0
+        max: 105.0
+      - phases: [posterior_tilt]
+        min: 75.0
+        max: 90.0
+
+  # Guards against the common compensation of rocking the whole trunk.
+  - key: trunk_vertical
+    joint: trunk
+    points: [left_hip, left_shoulder, left_ear]
+    description: Trunk should stay still while the pelvis moves.
+    targets:
+      - phases: [any]
+        min: 160.0
+        max: 182.0
+
+phases:
+  - key: neutral
+    description: Natural lumbar curve, pelvis centred.
+    min: 92.0
+    max: 105.0
+  - key: posterior_tilt
+    description: Pubic bone drawn towards the ribs, low back flattened.
+    min: 75.0
+    max: 90.0
+
+phase_signal_angle: pelvic_tilt_proxy
+
+repetition:
+  mode: angle_oscillation
+  signal_key: pelvic_tilt_proxy
+  direction: decrease         # neutral -> posterior tilt lowers the angle
+  rest_value: 98.0
+  peak_value: 82.0
+  min_travel: 10.0
+  hysteresis: 4.0
+  min_duration_s: 0.8
+  max_duration_s: 15.0
+
+rules:
+  - rule_id: posterior_tilt_reached
+    description: The tilt must reach the target range to be a complete rep.
+    joint: pelvis
+    kind: angle_range
+    angle_key: pelvic_tilt_proxy
+    phase: posterior_tilt
+    min: 75.0
+    max: 90.0
+    severity: medium
+    deviation_message: Your pelvis has not tilted far enough.
+    correction_message: Draw your pubic bone towards your ribs and flatten your low back.
+
+  - rule_id: no_trunk_rocking
+    description: Movement should come from the pelvis, not the whole trunk.
+    joint: trunk
+    kind: angle_range
+    angle_key: trunk_vertical
+    phase: any
+    min: 160.0
+    max: 182.0
+    severity: medium
+    deviation_message: Your whole trunk is rocking instead of just the pelvis.
+    correction_message: Keep your ribs and shoulders still — move only the pelvis.
+
+  - rule_id: landmarks_visible
+    description: Hips and shoulders must both be in view to compare them.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your hips or shoulders are outside the camera view.
+    correction_message: Move so your shoulders and hips are both fully in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Smooth pelvic movement — keep it small and controlled.
+    - Good control, your trunk stayed still.
+  uncertain: We cannot see your hips clearly — check the camera framing.
+  no_pose: No person detected — lie down sideways to the camera with your whole body in view.
+
+safety:
+  stop_conditions:
+    - Sharp or increasing low back pain
+    - Numbness or tingling in the legs
+  precautions:
+    - Move within a comfortable range; do not force the pelvis.
+    - Breathe out as you tilt, in as you return.
+  contraindications:
+    - Acute lumbar disc injury before medical clearance
+    - Post-spinal-surgery restrictions
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — tilt bands and trunk-stability band need clinical sign-off.

@@ -1,0 +1,158 @@
+# ---------------------------------------------------------------------------
+# 4. FROZEN SHOULDER — PENDULUM EXERCISE (Codman's pendulum)
+# Condition: "Frozen shoulder" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: pendulum_exercise
+name: Pendulum Exercises
+condition: Frozen Shoulder
+body_region: Shoulder
+backend_condition_name: Frozen shoulder
+backend_exercise_title: Pendulum Exercises
+description: >-
+  Lean forward, let the arm hang dead-weight, and use body momentum to swing
+  it gently — the arm itself must stay completely relaxed.
+
+# The arm hangs from a forward-leaning trunk; a side view is the only angle
+# that shows both the trunk lean and the swing arc.
+camera:
+  position: side_left
+  framing: Standing, bent forward at the hips — head, trunk, hips and the hanging arm visible.
+  min_person_height_ratio: 0.35
+  notes:
+    - Support the non-exercising hand on a table or chair for stability.
+    - Keep the swinging arm fully in frame at the bottom of the arc.
+
+required_landmarks:
+  - left_hip
+  - left_shoulder
+  - left_elbow
+  - left_wrist
+  - left_ear
+optional_landmarks:
+  - left_wrist
+  - right_shoulder
+
+angles:
+  # Phase signal. At rest the arm hangs alongside the trunk, so the vectors
+  # shoulder->hip and shoulder->wrist are nearly parallel (small angle).
+  # Swinging the arm out opens the angle.
+  - key: arm_swing
+    joint: shoulder
+    points: [left_hip, left_shoulder, left_wrist]
+    description: Trunk-versus-arm direction; the swing excursion.
+    targets:
+      - phases: [rest]
+        min: 0.0
+        max: 14.0
+      - phases: [swung]
+        min: 16.0
+        max: 52.0
+
+  # Guards against the classic error of swinging the whole body instead.
+  - key: trunk_stability
+    joint: trunk
+    points: [left_hip, left_shoulder, left_ear]
+    description: Trunk orientation relative to the head.
+    targets:
+      - phases: [any]
+        min: 162.0
+        max: 182.0
+
+phases:
+  - key: rest
+    description: Arm hanging vertically, motionless.
+    min: 0.0
+    max: 14.0
+  - key: swung
+    description: Arm at the far point of the pendulum arc.
+    min: 16.0
+    max: 52.0
+
+phase_signal_angle: arm_swing
+
+repetition:
+  mode: angle_oscillation
+  signal_key: arm_swing
+  direction: increase         # hanging -> swung opens the angle
+  rest_value: 6.0
+  peak_value: 34.0
+  min_travel: 14.0
+  hysteresis: 6.0
+  min_duration_s: 0.5
+  max_duration_s: 6.0
+
+rules:
+  - rule_id: arm_stays_relaxed_hanging
+    description: The arm must hang down, not be held up by muscle effort.
+    joint: shoulder
+    kind: angle_range
+    angle_key: arm_swing
+    phase: any
+    min: 0.0
+    max: 52.0
+    severity: medium
+    deviation_message: Your arm is not hanging freely.
+    correction_message: Let the arm go dead-weight and swing from momentum only.
+
+  - rule_id: trunk_stays_still
+    description: The swing should come from the arm, not from rocking the trunk.
+    joint: trunk
+    kind: angle_range
+    angle_key: trunk_stability
+    phase: any
+    min: 162.0
+    max: 182.0
+    severity: medium
+    deviation_message: Your whole body is rocking with the arm.
+    correction_message: Keep your trunk still and let only the arm swing.
+
+  - rule_id: reach_swing_excursion
+    description: A complete swing should reach the target arc.
+    joint: shoulder
+    kind: angle_range
+    angle_key: arm_swing
+    phase: swung
+    min: 16.0
+    max: 52.0
+    severity: low
+    deviation_message: The swing is very small.
+    correction_message: Let momentum carry the arm a little further out.
+
+  - rule_id: landmarks_visible
+    description: Shoulder, hip and wrist must all be visible to trace the arc.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your arm or shoulder is out of view at the bottom of the swing.
+    correction_message: Step back so your shoulder, hip and hand all stay in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Nice relaxed pendulum — keep it momentum-driven.
+    - Good, the arm is hanging loose.
+  uncertain: We cannot see your arm swing — try standing side-on to the camera.
+  no_pose: No person detected — stand sideways to the camera with your full body visible.
+
+safety:
+  stop_conditions:
+    - Sharp shoulder pain
+    - Feeling of the arm catching or locking
+  precautions:
+    - Swing gently; gravity does the work, not muscle force.
+    - Stop if pain increases after the exercise.
+  contraindications:
+    - Recent shoulder dislocation or subluxation
+    - Post-rotator-cuff-repair restrictions
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — swing excursion band and trunk-stability band need clinical sign-off.

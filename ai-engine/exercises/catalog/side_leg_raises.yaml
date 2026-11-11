@@ -1,0 +1,180 @@
+# ---------------------------------------------------------------------------
+# 10. HIP PAIN — SIDE-LYING LEG RAISES
+# Condition: "Hip pain" (backend/app/seed.py)
+#
+# ALL numeric bands are PLACEHOLDERS requiring physiotherapist validation.
+# ---------------------------------------------------------------------------
+
+key: side_leg_raises
+name: Side-Lying Leg Raises
+condition: Hip Pain
+body_region: Pelvis & Hip
+backend_condition_name: Hip pain
+backend_exercise_title: Side-Lying Leg Raises
+description: >-
+  Lying on one side with the body in a straight line, lift the top leg a few
+  degrees without letting it drift forwards or rolling the pelvis back.
+
+# Frontal: the subject lies sideways facing the camera, so the whole body is
+# seen edge-on and both hip abduction and pelvic roll are legible at once.
+camera:
+  position: frontal
+  framing: Lying on the side facing the camera — head, trunk, hips and both legs visible.
+  min_person_height_ratio: 0.35
+  notes:
+    - Camera at hip height, far enough back to fit the whole body.
+    - The top leg must stay in frame at the top of the raise.
+
+required_landmarks:
+  - left_shoulder
+  - right_shoulder
+  - right_hip
+  - right_knee
+  - right_ankle
+optional_landmarks:
+  - left_hip
+  - right_heel
+
+angles:
+  # Phase signal (top leg = right). Side-lying, the shoulder sits above the
+  # hip and the knee points sideways, so a lowered leg reads ~90 deg; lifting
+  # it 30 deg closes the angle to ~60 deg.
+  - key: hip_abduction
+    joint: hip
+    points: [right_shoulder, right_hip, right_knee]
+    description: Trunk-versus-thigh angle in the frontal plane.
+    targets:
+      - phases: [lowered]
+        min: 80.0
+        max: 100.0
+      - phases: [raised]
+        min: 48.0
+        max: 78.0
+
+  # Non-negotiable for this exercise: the top knee stays straight.
+  - key: knee_extension
+    joint: knee
+    points: [right_hip, right_knee, right_ankle]
+    description: Knee interior angle; ~180 means fully extended.
+    targets:
+      - phases: [any]
+        min: 160.0
+        max: 181.0
+
+  # Straight-line check: a hip hike or roll off the midline bends this angle.
+  - key: body_alignment
+    joint: trunk
+    points: [right_shoulder, right_hip, right_ankle]
+    description: Shoulder-hip-ankle straight line; flags hip hiking or rolling.
+    targets:
+      - phases: [any]
+        min: 168.0
+        max: 182.0
+
+phases:
+  - key: lowered
+    description: Top leg resting on the bottom leg, ready to lift.
+    min: 80.0
+    max: 100.0
+  - key: raised
+    description: Top leg lifted to the target abduction.
+    min: 48.0
+    max: 78.0
+
+phase_signal_angle: hip_abduction
+
+repetition:
+  mode: angle_oscillation
+  signal_key: hip_abduction
+  direction: decrease         # abducting the leg lowers the angle
+  rest_value: 90.0
+  peak_value: 62.0
+  min_travel: 18.0
+  hysteresis: 6.0
+  min_duration_s: 0.8
+  max_duration_s: 12.0
+
+rules:
+  - rule_id: knee_stays_straight
+    description: The top knee must stay extended through the raise.
+    joint: knee
+    kind: angle_range
+    angle_key: knee_extension
+    phase: any
+    min: 160.0
+    max: 181.0
+    severity: medium
+    deviation_message: Your top knee is bending as you lift.
+    correction_message: Keep the top leg straight and lift from the hip.
+
+  - rule_id: reach_target_abduction
+    description: The leg must reach the prescribed raise height.
+    joint: hip
+    kind: angle_range
+    angle_key: hip_abduction
+    phase: raised
+    min: 48.0
+    max: 78.0
+    severity: medium
+    deviation_message: The leg did not reach the target height.
+    correction_message: Lift the straight leg a little higher, then lower it slowly.
+
+  - rule_id: return_to_start
+    description: The rep completes only when the leg comes back down.
+    joint: hip
+    kind: angle_range
+    angle_key: hip_abduction
+    phase: lowered
+    min: 80.0
+    max: 100.0
+    severity: low
+    deviation_message: The leg has not returned to the starting position.
+    correction_message: Lower the leg slowly until it rests on the bottom leg.
+
+  - rule_id: stay_in_a_straight_line
+    description: No hip hiking and no rolling the pelvis back to gain height.
+    joint: trunk
+    kind: angle_range
+    angle_key: body_alignment
+    phase: any
+    min: 168.0
+    max: 182.0
+    severity: high
+    deviation_message: Your body is bending or rolling to lift the leg higher.
+    correction_message: Keep your body in one straight line — lift only as far as that allows.
+
+  - rule_id: landmarks_visible
+    description: Hips and the whole top leg must be in view.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Your leg or hips are outside the camera view.
+    correction_message: Move back so your whole body from shoulders to feet is in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Straight leg, straight body — good lift.
+    - Nice control on the way down.
+  uncertain: We cannot see your legs clearly — move back so your whole body is in frame.
+  no_pose: No person detected — lie on your side facing the camera with your whole body visible.
+
+safety:
+  stop_conditions:
+    - Sharp pain in the hip or groin
+    - Pinching at the side of the hip
+  precautions:
+    - Lift only as high as you can without rolling the pelvis.
+    - Move slowly in both directions.
+  contraindications:
+    - Acute hip bursitis flare
+    - Post hip-replacement movement restrictions
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — abduction band, alignment band and travel threshold need clinical sign-off.

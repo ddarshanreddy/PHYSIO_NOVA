@@ -1,0 +1,46 @@
+# PHYSIO_NOVA AI Engine ignore rules (root .gitignore does not cover engine artifacts)
+
+# Virtual environment
+.venv/
+venv/
+
+# Model weights / bundles — NEVER commit these (large binaries, re-downloadable)
+models/*.task
+models/**/*.task
+models/*.tflite
+models/*.onnx
+models/*.pt
+models/*.pth
+models/*.h5
+models/*.bin
+models/*.pb
+!models/.gitkeep
+
+# Datasets — never commit raw/processed data
+datasets/raw/
+datasets/processed/
+datasets/**/*.mp4
+datasets/**/*.avi
+datasets/**/*.mov
+datasets/**/*.jpg
+datasets/**/*.jpeg
+datasets/**/*.png
+!datasets/.gitkeep
+
+# Runtime artifacts
+*.log
+logs/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.coverage
+htmlcov/
+report/
+dist/
+build/
+*.egg-info/
+
+# Local environment file
+.env
+.env*.local
+!.env.example

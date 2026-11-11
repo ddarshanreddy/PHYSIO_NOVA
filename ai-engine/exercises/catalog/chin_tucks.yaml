@@ -1,0 +1,182 @@
+# ---------------------------------------------------------------------------
+# 1. NECK PAIN — CHIN TUCKS
+# Condition: "Cervical strain" (backend/app/seed.py)
+#
+# ALL numeric bands below are PLACEHOLDERS. They are geometrically plausible
+# and internally consistent so the pipeline can be exercised, but they are NOT
+# clinically validated ranges. Set `validation.status: clinically_validated`
+# only after a qualified physiotherapist has signed them off.
+# ---------------------------------------------------------------------------
+
+key: chin_tucks
+name: Chin Tucks
+condition: Neck Pain
+body_region: Cervical Spine
+backend_condition_name: Cervical strain
+backend_exercise_title: Chin Tucks
+description: >-
+  Gently retract the head to align the cervical spine over the shoulders,
+  creating a "double chin" without tilting or lifting the head.
+
+# Retraction happens along the anterior-posterior axis, so a side view is
+# required; a frontal camera cannot distinguish a chin tuck from a nod.
+camera:
+  position: side_left
+  framing: Seated, head upper-trunk and hips visible from the side.
+  min_person_height_ratio: 0.35
+  notes:
+    - Camera at head height, roughly an arm's length away.
+    - Keep the whole torso in frame — hips anchor the reference segment.
+
+required_landmarks:
+  - nose
+  - left_ear
+  - right_ear
+  - left_shoulder
+  - right_shoulder
+  - left_hip
+optional_landmarks:
+  - left_eye
+  - right_eye
+
+angles:
+  # Primary phase signal. Vertex at the shoulder: ear over shoulder over hip
+  # approaches 180 deg; a forward head pulls the ear anterior and lowers it.
+  - key: cervical_alignment
+    joint: cervical
+    points: [left_ear, left_shoulder, left_hip]
+    description: Forward-head posture proxy (ear relative to shoulder/hip).
+    targets:
+      - phases: [neutral]
+        min: 160.0
+        max: 176.0
+      - phases: [retracted]
+        min: 176.0
+        max: 185.0
+
+  # Monitored but intentionally wide: separates a level head from a large nod.
+  # Requires clinical tuning before it can be trusted as a real criterion.
+  - key: head_pitch
+    joint: cervical
+    points: [nose, left_ear, left_shoulder]
+    description: Head pitch proxy — large values indicate chin lift / nodding.
+    targets:
+      - phases: [any]
+        min: 60.0
+        max: 145.0
+
+distances:
+  # Normalized image units. A shrug lifts the shoulder toward the ear and
+  # shrinks this gap.
+  - key: ear_shoulder_gap
+    joint: shoulder
+    points: [left_ear, left_shoulder]
+    description: Ear-to-shoulder separation; shrugging reduces it.
+
+phases:
+  - key: neutral
+    description: Starting position — head stacked over shoulders.
+    min: 160.0
+    max: 176.0
+  - key: retracted
+    description: Chin drawn straight back, cervical spine long.
+    min: 176.0
+    max: 185.0
+
+phase_signal_angle: cervical_alignment
+
+repetition:
+  mode: angle_oscillation
+  signal_key: cervical_alignment
+  direction: increase          # neutral -> retracted raises the angle
+  rest_value: 170.0
+  peak_value: 179.0
+  min_travel: 6.0
+  hysteresis: 3.0
+  min_duration_s: 0.8
+  max_duration_s: 12.0
+
+rules:
+  - rule_id: retraction_achieved
+    description: The chin tuck must actually retract the head.
+    joint: cervical
+    kind: angle_range
+    angle_key: cervical_alignment
+    phase: retracted
+    min: 176.0
+    max: 185.0
+    severity: medium
+    deviation_message: Your chin is still forward — the head has not retracted.
+    correction_message: Draw the chin straight back as if making a double chin.
+
+  - rule_id: forward_head_posture
+    description: Head should not drift forward of the shoulder line.
+    joint: cervical
+    kind: angle_range
+    angle_key: cervical_alignment
+    phase: any
+    min: 160.0
+    max: 185.0
+    severity: low
+    deviation_message: Your head is drifting forward.
+    correction_message: Stack your ear over your shoulder and lengthen the back of your neck.
+
+  - rule_id: no_chin_lift
+    description: Rejects nodding/lifting in place of a true retraction.
+    joint: cervical
+    kind: angle_range
+    angle_key: head_pitch
+    phase: any
+    min: 60.0
+    max: 145.0
+    severity: medium
+    deviation_message: You are lifting or tilting your head instead of retracting it.
+    correction_message: Keep your gaze level and move only the head straight backwards.
+
+  - rule_id: shoulders_relaxed
+    description: Shoulders must stay down — shrugging is the classic compensation.
+    joint: shoulder
+    kind: distance_range
+    distance_key: ear_shoulder_gap
+    phase: any
+    min: 0.06
+    max: 1.0
+    severity: medium
+    deviation_message: Your shoulders are creeping up towards your ears.
+    correction_message: Relax the shoulders down and away from your ears.
+
+  - rule_id: landmarks_visible
+    description: Camera must actually see the head, shoulders and hips.
+    joint: whole_body
+    kind: visibility
+    phase: any
+    min: 0.60
+    severity: low
+    deviation_message: Part of your head or shoulders is out of view.
+    correction_message: Step sideways so your whole upper body is in frame.
+
+confidence:
+  min_landmark_visibility: 0.60
+  min_overall: 0.55
+
+feedback:
+  correct:
+    - Good chin tuck — keep the movement smooth and small.
+    - Nice retraction, your ear is stacking over your shoulder.
+  uncertain: We could not see your head clearly — try a side-on camera angle.
+  no_pose: No person detected — sit sideways to the camera with your full torso visible.
+
+safety:
+  stop_conditions:
+    - Dizziness or light-headedness
+    - Shooting or radiating pain down the arm
+  precautions:
+    - Move slowly and stay within a pain-free range.
+    - Do not throw the head back.
+  contraindications:
+    - Acute whiplash before medical clearance
+    - Vertebral artery insufficiency
+
+validation:
+  status: requires_clinical_validation
+  note: PLACEHOLDER — cervical angle bands, shrug gap and travel threshold all need clinical sign-off.
