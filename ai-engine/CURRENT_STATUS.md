@@ -20,6 +20,7 @@ contracts see `README.md` in this directory.
 | `POST /api/v1/ai/analyze-landmarks` | 200, `postureStatus: CORRECT`, `movementPhase: neutral`, `overallAccuracy: 100.0` |
 | pose model | official `pose_landmarker_full.task` (9.0 MB) downloaded to `models/` (git-ignored) |
 | catalog ↔ backend seed | all **10** `(Condition.name, Exercise.title)` pairs resolve |
+| **backend ↔ engine round trip** | `backend/tests/test_ai_engine_integration.py` — 4 tests green against a live engine: health probe, multipart `POST /api/v1/ai/analyze` → `data.analysis.*`, `AIAnalysisRecord` persisted, non-image rejected 422 before MediaPipe. Skips cleanly when no engine is up |
 
 A repeatable live checklist lives at
 `%TEMP%\opencode\verify_engine.py` — it boots the service and asserts 29
@@ -94,7 +95,10 @@ Design invariants worth preserving:
   imports (`core`, `schemas`, …) are top-level, so `pythonpath = .` is set in
   `pytest.ini`.
 - Backend contract source of truth: `backend/app/api/v1/ai.py` (not the prose in
-  the contract doc) — the response must stay **flat**.
+  the contract doc) — the **engine body** must stay flat. The backend then nests
+  it as `data.analysis.*` through `resource("analysis", …)`, the same envelope as
+  `data.user` / `data.exercise`. (The contract doc §12 previously showed it flat;
+  it was corrected — R-26 in `MEMORY.md`.)
 - `models/*.task` and `.env` are git-ignored; `models/registry.json` (written by
   `evaluation/metrics.py`) is meant to be committed.
 - Nothing here has been committed to git yet — the repo-wide R-1 issue applies

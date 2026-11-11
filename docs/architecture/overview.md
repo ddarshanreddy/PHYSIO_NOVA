@@ -39,3 +39,4 @@ graph TD
 - **RDBMS**: PostgreSQL
 - **Migration Architecture**: Alembic async migrations
 - **Documentation**: Normalized ER schemas and entity models
+

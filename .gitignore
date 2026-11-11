@@ -41,6 +41,11 @@ eggs/
 .coverage
 htmlcov/
 coverage/
+backend/pytest_test.db
+backend/pytest_storage/
+
+# Runtime upload storage — video/image bytes are never committed (R-10)
+backend/storage/
 
 # AI Models, Weights & Large Datasets
 ai-engine/models/*.pt

@@ -25,3 +25,4 @@ Base URL: `/api/v1`
 
 ### Real-Time Telemetry
 - `WS /ws/rehab/{session_id}`: Real-time biomechanical feedback stream
+

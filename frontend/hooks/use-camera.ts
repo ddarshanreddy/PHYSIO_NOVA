@@ -46,3 +46,4 @@ export function useCamera() {
 
   return { stream, error, isLoading, startCamera, stopCamera };
 }
+

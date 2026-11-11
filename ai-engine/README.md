@@ -151,9 +151,11 @@ Multipart, exactly as `backend/app/api/v1/ai.py` sends it:
 | `exerciseKey` | form field | no — stable catalog key, for direct callers |
 
 The response is the **flat** `AnalysisResult`. It is deliberately not wrapped:
-the backend does `output = resp.json()` and forwards `output` verbatim inside
-its own `{ success, data, timestamp }` envelope, so a wrapper here would surface
-as `data.result.*` on the frontend.
+the backend does `output = resp.json()` and nests that body verbatim as
+`{ "success": true, "data": { "analysis": <output> }, "timestamp": … }` — the
+same `resource("<name>", …)` envelope every other single-resource endpoint
+uses (`data.user`, `data.exercise`, `data.session`). A wrapper here would
+therefore surface as `data.analysis.result.*` on the frontend.
 
 ```jsonc
 {
@@ -310,7 +312,7 @@ checklist:
 | `GET /health` → 200 | `_engine_health()` treats 200 as reachable |
 | `GET /health` → `modelVersion` | surfaced as the backend's own `modelVersion` |
 | `POST /analyze` accepts `frames` + `exerciseId` + `sessionId` | exact field names it sends |
-| flat `AnalysisResult` JSON | forwarded verbatim as `resource("analysis", output)` |
+| flat `AnalysisResult` JSON | nested verbatim as `data.analysis` via `resource("analysis", output)` |
 | 200 for well-formed results | lets the backend persist `AIAnalysisRecord` |
 | `>=500` on model failure | mapped to backend 503 `ai_offline` |
 | `MAX_FRAMES_PER_REQUEST=10`, `MAX_FRAME_BYTES=10 MB` | `MAX_FRAMES=10`, `storage.read_upload` image cap |

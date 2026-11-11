@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useAuthStore } from "@/store/use-auth-store";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -16,7 +17,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   );
 
+  // Resolve the auth session once per app load (demo restore or GET /auth/me).
+  useEffect(() => {
+    void useAuthStore.getState().initialize();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 }
+

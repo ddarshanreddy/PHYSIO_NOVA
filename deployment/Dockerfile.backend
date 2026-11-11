@@ -17,4 +17,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Apply database migrations before serving. Retries while PostgreSQL is still
+# coming up; gives up (and exits non-zero) if the database never becomes usable.
+CMD ["sh", "-c", "i=0; until alembic upgrade head; do i=$((i+1)); if [ \"$i\" -ge 30 ]; then echo 'FATAL: database migrations failed' >&2; exit 1; fi; echo \"retry $i: database not ready, waiting...\"; sleep 2; done; exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+

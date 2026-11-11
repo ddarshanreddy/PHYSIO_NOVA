@@ -18,3 +18,4 @@ Apply migrations:
 ```bash
 alembic upgrade head
 ```
+

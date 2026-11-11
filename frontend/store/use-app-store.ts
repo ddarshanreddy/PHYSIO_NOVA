@@ -13,3 +13,4 @@ export const useAppStore = create<AppState>((set) => ({
   selectedExerciseId: null,
   setSelectedExerciseId: (id) => set({ selectedExerciseId: id }),
 }));
+
