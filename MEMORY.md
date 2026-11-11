@@ -224,7 +224,7 @@ PHYSIO_NOVA/
 │   └── .env.example              4 vars
 │
 ├── backend/                      FastAPI — Stage 3/4 (see Section 2)
-│   ├── app/                      ★ THE REAL APPLICATION (untracked in git — see §9 R-1)
+│   ├── app/                      ★ THE REAL APPLICATION (tracked since `47e60d5`)
 │   │   ├── main.py               entrypoint: CORS, CSRF origin check, handlers, /health, routers
 │   │   ├── api/v1/               14 routers + router.py aggregator + ws.py (root-mounted)
 │   │   ├── core/                 config, security, dependencies, permissions, rate_limit, exceptions
@@ -424,7 +424,7 @@ pagination `{ items, page, page_size, total, total_pages }`.
 | 26 | Deployment | **PARTIAL** | migrate step + postgres healthcheck + env URL fixes added to `deployment/`; **never executed here (no docker)** |
 | 27 | Backend deps hygiene | **COMPLETED** | **B-3 fixed** — `reportlab`, `python-multipart`, `aiosqlite`, `greenlet` added; `pip install -r requirements.txt` exits 0 |
 | 28 | `.env.example` accuracy | **COMPLETED** (2026-11-11) | regenerated from `config.py` — 47 keys, parses cleanly via `Settings(_env_file=…)`; `ACCESS_TOKEN_EXPIRE_MINUTES` corrected 60 → 15 |
-| 29 | Git hygiene | **PARTIAL** | **R-1 reduced**: `ai-engine/` committed as `465c64b` (56 files, 7344+) on 2026-11-11. ⚠️ entire `backend/app/` + all frontend pages + `MEMORY.md` remain **untracked/modified** — still at risk of loss |
+| 29 | Git hygiene | **COMPLETED** (2026-11-11) | **R-1 closed.** `465c64b` = ai-engine Stage 5 (56 files); `47e60d5` = everything else (186 files, +26268/-221) — full backend `app/`, frontend pages, docs, `MEMORY.md`. Working tree clean; only `.env`/`.task`/`.venv`/`storage/` stay ignored by design |
 | 30 | Dead-code cleanup | **COMPLETED** (2026-11-11) | ✅ 4× `tmp_smoke*.py` + 4× `tmp_smoke*.db` deleted; ✅ **R-11** legacy `backend/{api,core,database,models,schemas,services}` deleted (7 files, zero imports, git-recoverable); ✅ **R-10** 4× junk `demo.mp4` deleted and `backend/storage/` gitignored |
 
 ---
@@ -518,7 +518,7 @@ docker compose -f deployment/docker-compose.yml up --build
 
 | ID | Error / issue | Status | Resolution |
 |---|---|---|---|
-| R-1 | **Entire `backend/app/` package, all frontend pages, and services are UNTRACKED in git** (repo has one bootstrap commit). Total work at risk. | **OUTSTANDING — HIGH** | Commit the working tree (requires user request to commit). Do not lose this. |
+| R-1 | **Entire `backend/app/` package, all frontend pages, and services are UNTRACKED in git** (repo has one bootstrap commit). Total work at risk. | **[RESOLVED]** 2026-11-11 | Committed on request: `465c64b` (ai-engine) then `47e60d5` (186 files — backend, frontend, docs, MEMORY). Working tree clean; secrets/binaries excluded by `.gitignore` |
 | R-2 | `ws.py:124` `user.is_active` → `AttributeError` (User has `status`, not `is_active`) | **[RESOLVED]** 2026-11-11 | Changed to `user.status != "active"` |
 | R-3 | `analytics.py` unknown patient returns 403, contract requires 404 | **[RESOLVED]** 2026-11-11 | `_accessible_patient` (404-then-403) wired into all 4 endpoints; covered by `test_appointments…` analytics tests |
 | R-4 | `tmp_smoke_apps.py` — 4 failures: `doctor notifications 1`, `unread filter`, `unread now 0`, `unknown patient 404` | **[RESOLVED]** 2026-11-11 | First 3: assertions now type-aware (`doctor_verification_status` also emitted on admin verify); 4th = R-3. Script deleted after porting to `tests/test_appointments_notifications_analytics.py` (9/9) |
@@ -622,8 +622,8 @@ criterion declared `kind: unobservable`, and `exerciseRecognized: false` until `
 filled from the seeded backend.
 
 ### Task H — NEXT (the remaining stage)
-1. **Git commit the remaining working tree (R-1)** — ask the user first. Done for `ai-engine/`
-   (`465c64b`); `backend/app/`, the frontend pages and `MEMORY.md` are still untracked/modified.
+1. ~~**Git commit the remaining working tree (R-1)**~~ ✅ **DONE 2026-11-11** — `465c64b`
+   (ai-engine) + `47e60d5` (backend, frontend, docs, MEMORY); tree clean.
 2. **Populate `ai-engine/exercises/id_map.json`** from the seeded `exercises` table — without it
    every backend-driven `POST /analyze` returns `exerciseRecognized: false`.
 3. **Run the verification gate against real PostgreSQL 16+** (`alembic upgrade head`) — the one
