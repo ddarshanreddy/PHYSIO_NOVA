@@ -93,10 +93,10 @@ Copy each `.env.example` to `.env` in its respective module directory:
 ### 2. Backend (`backend/.env.example`)
 | Variable | Description | Default |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql+asyncpg://postgres:password@localhost:5432/physio_nova_dev` |
+| `DATABASE_URL` | PostgreSQL connection string |
 | `JWT_SECRET_KEY` | Secret key used to sign JWT tokens | *(generate random string)* |
-| `FRONTEND_URL` | Frontend origin for CORS | `http://localhost:3000` |
-| `CORS_ORIGINS` | Allowed CORS origins list | `["http://localhost:3000"]` |
+| `FRONTEND_URL` | Frontend origin for CORS 
+| `CORS_ORIGINS` | Allowed CORS origins list
 
 ### 3. AI Engine (`ai-engine/.env.example`)
 | Variable | Description | Default |
