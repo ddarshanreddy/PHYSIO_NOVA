@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/use-auth-store";
 import { AuthLoading } from "./auth-loading";
@@ -37,6 +37,11 @@ interface RouteGuardProps {
 export function RouteGuard({ role, children }: RouteGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const status = useAuthStore((s) => s.status);
   const currentRole = useAuthStore((s) => s.currentRole);
@@ -79,6 +84,10 @@ export function RouteGuard({ role, children }: RouteGuardProps) {
     router,
     clearSessionExpired,
   ]);
+
+  if (!mounted) {
+    return <div className="min-h-screen bg-[#0b0f19]" />;
+  }
 
   if (!authorized) {
     return (

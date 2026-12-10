@@ -96,9 +96,73 @@ export interface Prescription {
 export interface JointAngleTelemetry {
   joint: string;
   currentAngle: number;
-  targetAngleMin: number;
-  targetAngleMax: number;
-  isOptimal: boolean;
+  targetAngleMin?: number | null;
+  targetAngleMax?: number | null;
+  isOptimal?: boolean | null;
+  confidence?: number | null;
+  angleKey?: string | null;
+}
+
+export type PostureStatus = "CORRECT" | "INCORRECT" | "UNCERTAIN";
+
+export interface PoseLandmark {
+  index: number;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  visibility?: number | null;
+}
+
+export interface DetectedDeviation {
+  ruleId: string;
+  joint: string;
+  status: PostureStatus;
+  severity: "low" | "medium" | "high";
+  message: string;
+  measured?: number | null;
+  threshold?: number | null;
+  thresholdLow?: number | null;
+  thresholdHigh?: number | null;
+  phase?: string;
+}
+
+export interface AIModelInfo {
+  loaded: boolean;
+  modelPath: string;
+  projectName: string;
+  modelName: string;
+  estimatorType: string;
+  classes: string[];
+  classCount: number;
+  featureColumns: string[];
+  featureCount: number;
+  kinematicFeatures: string[];
+  sessionFeatures: string[];
+  imputedClinicalFeatures: string[];
+  loadError?: string | null;
+  note?: string;
+}
+
+export interface DebugInfo {
+  allJointAngles: {
+    leftElbow: number | null;
+    rightElbow: number | null;
+    leftShoulder: number | null;
+    rightShoulder: number | null;
+    leftHip: number | null;
+    rightHip: number | null;
+    leftKnee: number | null;
+    rightKnee: number | null;
+  };
+  signalKey: string | null;
+  signalValue: number | null;
+  anchorValue: number | null;
+  observedTravel: number;
+  requiredTravel: number;
+  fsmState: string;
+  repEventTriggered: boolean;
+  notCountedReason: string;
 }
 
 export interface ExerciseSession {
@@ -108,6 +172,8 @@ export interface ExerciseSession {
   exerciseId: string;
   exerciseTitle: string;
   repsCompleted: number;
+  incorrectRepsCompleted?: number;
+  totalRepsAttempted?: number;
   repsTarget: number;
   accuracyScore: number; // 0 - 100%
   durationSeconds: number;

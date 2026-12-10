@@ -19,8 +19,8 @@ export function AuthLoading({ message = "Verifying your session…" }: AuthLoadi
       aria-busy="true"
       className="min-h-screen bg-[#0b0f19] flex flex-col items-center justify-center gap-5 px-6"
     >
-      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
-        <Activity className="w-5 h-5 text-white animate-pulse" aria-hidden="true" />
+      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20" suppressHydrationWarning>
+        <Activity className="w-5 h-5 text-white animate-pulse" aria-hidden="true" suppressHydrationWarning />
       </div>
 
       <div className="text-center space-y-1.5">

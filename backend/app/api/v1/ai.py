@@ -12,13 +12,15 @@ import uuid
 
 import httpx
 from fastapi import APIRouter, File, Form, UploadFile
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DbSession
 from app.core.exceptions import AppError, ForbiddenError, ValidationAppError
-from app.models import AIAnalysisRecord, ExerciseSession
+from app.models import AIAnalysisRecord, Exercise, ExerciseSession
 from app.schemas.common import ok, resource
 from app.services import storage
+from app.services.realtime import manager as realtime
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -48,6 +50,124 @@ async def _engine_health() -> str:
 async def ai_health(user: CurrentUser):
     status = await _engine_health()
     return ok({"status": status, "modelVersion": settings.AI_MODEL_VERSION})
+
+
+@router.get("/model-info")
+async def ai_model_info(user: CurrentUser):
+    if not _engine_available() or await _engine_health() == "offline":
+        raise AppError(
+            "AI inference engine unavailable", status_code=503, code="ai_offline"
+        )
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(
+                f"{settings.AI_ENGINE_URL.rstrip('/')}/api/v1/ai/model-info"
+            )
+            resp.raise_for_status()
+            return ok(resp.json())
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        raise AppError(
+            "AI inference engine unavailable", status_code=503, code="ai_offline"
+        ) from exc
+
+
+class AnalyzeFrameBody(BaseModel):
+    imageBase64: str = Field(..., min_length=16)
+    exerciseId: str | None = None
+    exerciseKey: str | None = None
+    sessionId: str | None = None
+    timestampMs: int | None = None
+
+
+@router.post("/analyze-frame")
+async def analyze_frame(
+    body: AnalyzeFrameBody,
+    user: CurrentUser,
+    db: DbSession,
+):
+    """Real-time single-frame posture & ML analysis via AI engine."""
+    if user.role not in ("patient", "doctor"):
+        raise ForbiddenError("Analysis is available to patients and doctors only")
+
+    if not _engine_available() or await _engine_health() == "offline":
+        raise AppError(
+            "AI inference engine unavailable", status_code=503, code="ai_offline"
+        )
+
+    resolved_key = body.exerciseKey
+    if not resolved_key and body.exerciseId:
+        try:
+            ex_uuid = uuid.UUID(body.exerciseId)
+            ex_row = await db.get(Exercise, ex_uuid)
+            if ex_row is not None:
+                resolved_key = ex_row.title
+        except (ValueError, TypeError):
+            resolved_key = body.exerciseId
+
+    started = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=ENGINE_TIMEOUT_SECONDS) as client:
+            resp = await client.post(
+                f"{settings.AI_ENGINE_URL.rstrip('/')}/api/v1/ai/analyze-frame",
+                json={
+                    "imageBase64": body.imageBase64,
+                    "exerciseId": body.exerciseId,
+                    "exerciseKey": resolved_key,
+                    "sessionId": body.sessionId,
+                    "timestampMs": body.timestampMs,
+                },
+            )
+    except (httpx.HTTPError, OSError) as exc:
+        raise AppError(
+            "AI inference engine unavailable", status_code=503, code="ai_offline"
+        ) from exc
+
+    if resp.status_code >= 500:
+        raise AppError(
+            "AI inference engine unavailable", status_code=503, code="ai_offline"
+        )
+    if resp.status_code >= 400:
+        raise ValidationAppError("Engine rejected the frame analysis request")
+
+    output = resp.json()
+
+    # Broadcast server-authoritative telemetry over WebSocket if sessionId is active
+    if body.sessionId and isinstance(output, dict):
+        ts = time.time()
+        if output.get("jointAngles"):
+            await realtime.broadcast(
+                body.sessionId,
+                {
+                    "type": "angle_update",
+                    "data": {"jointAngles": output["jointAngles"]},
+                    "ts": ts,
+                },
+            )
+        await realtime.broadcast(
+            body.sessionId,
+            {
+                "type": "rep_count",
+                "data": {
+                    "repsCompleted": output.get("repetitionCount", 0),
+                    "incorrectReps": output.get("incorrectRepetitionCount", 0),
+                },
+                "ts": ts,
+            },
+        )
+        await realtime.broadcast(
+            body.sessionId,
+            {
+                "type": "posture_feedback",
+                "data": {
+                    "postureStatus": output.get("postureStatus", "UNCERTAIN"),
+                    "feedback": output.get("feedback", []),
+                    "correctionMessage": output.get("correctionMessage"),
+                },
+                "ts": ts,
+            },
+        )
+
+    return resource("analysis", output)
 
 
 @router.post("/analyze")

@@ -96,6 +96,12 @@ class AnalysisResult(BaseModel):
         description="Recognition result; None when observed motion does not match any catalog signature.",
     )
     recognitionConfidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    pklPredictedExercise: Optional[str] = Field(
+        default=None,
+        description="Exercise class predicted by PHYSIONOVA_Model.pkl (14-class tabular classifier).",
+    )
+    pklConfidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    pklTopPredictions: List[Dict[str, Any]] = Field(default_factory=list)
     sessionId: Optional[str] = None
 
     # Observations
@@ -110,6 +116,8 @@ class AnalysisResult(BaseModel):
 
     # Verdict
     repetitionCount: int = Field(default=0, ge=0)
+    incorrectRepetitionCount: int = Field(default=0, ge=0)
+    totalRepetitionCount: int = Field(default=0, ge=0)
     postureStatus: PostureStatus = PostureStatus.UNCERTAIN
     deviations: List[DetectedDeviation] = Field(default_factory=list)
     correctionMessage: Optional[str] = Field(
@@ -135,6 +143,10 @@ class AnalysisResult(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
     warnings: List[str] = Field(default_factory=list)
+    debugInfo: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Developer diagnostic telemetry: all 8 bilateral joint angles, FSM state, and rep-gating reason.",
+    )
 
     # The backend stores this dict verbatim in `ai_analysis_records.output`.
     def to_backend_payload(self) -> Dict[str, Any]:

@@ -140,7 +140,31 @@ class ExerciseRegistry:
         if direct is not None:
             return direct
         mapped = self._id_map.get(exercise_id)
-        return self.get(mapped) if mapped else None
+        if mapped:
+            return self.get(mapped)
+        # Support frontend demo IDs (ex-1..ex-10) and exact exercise titles
+        demo_map = {
+            "ex-1": "chin_tucks",
+            "ex-2": "pelvic_tilts",
+            "ex-3": "straight_leg_raises",
+            "ex-4": "pendulum_exercise",
+            "ex-5": "ankle_alphabet",
+            "ex-6": "wrist_extensor_stretch",
+            "ex-7": "piriformis_stretch",
+            "ex-8": "wall_angels",
+            "ex-9": "towel_stretch",
+            "ex-10": "side_leg_raises",
+        }
+        if exercise_id in demo_map:
+            return self.get(demo_map[exercise_id])
+        lowered = exercise_id.strip().lower()
+        for definition in self._exercises.values():
+            if definition.name.lower() == lowered or (
+                definition.backend_exercise_title
+                and definition.backend_exercise_title.lower() == lowered
+            ):
+                return definition
+        return None
 
     def resolve_by_backend_ids(
         self, condition_name: str, exercise_title: str

@@ -14,9 +14,14 @@ models/*.pth
 models/*.h5
 models/*.bin
 models/*.pb
+# Trained movement classifier: the estimator is a binary artefact and is not
+# committed. bundle.json / training_report.json / registry.json carry the hash,
+# the configuration and the metrics instead, and those ARE committed.
+models/**/*.joblib
 !models/.gitkeep
 
-# Datasets — never commit raw/processed data
+# Datasets — never commit raw/processed data (datasets/.gitignore is stricter
+# and ignores everything there except the documentation)
 datasets/raw/
 datasets/processed/
 datasets/**/*.mp4

@@ -122,9 +122,9 @@ repetition:
   direction: increase         # W -> Y raises the arm angle
   rest_value: 30.0
   peak_value: 150.0
-  min_travel: 60.0
-  hysteresis: 15.0
-  min_duration_s: 1.0
+  min_travel: 40.0
+  hysteresis: 12.0
+  min_duration_s: 0.8
   max_duration_s: 15.0
 
 rules:

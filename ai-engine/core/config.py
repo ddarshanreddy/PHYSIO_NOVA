@@ -71,9 +71,15 @@ class Settings(BaseSettings):
     # Optional backend-UUID -> engine-key map, filled after the backend is seeded.
     ID_MAP_PATH: Path = ENGINE_ROOT / "exercises" / "id_map.json"
 
+    # --- Trained movement classifier (optional) ------------------------------
+    # Directory (or bundle.json) produced by `python -m training`. When unset the
+    # engine runs without motion classification — a normal state, not an error.
+    MODEL_BUNDLE_PATH: Optional[Path] = None
+    PKL_MODEL_PATH: Path = ENGINE_ROOT / "models" / "PHYSIONOVA_Model.pkl"
+
     # --- Analysis ------------------------------------------------------------
     # Angle deltas below this are treated as sensor noise when smoothing.
-    SMOOTHING_ALPHA: float = Field(default=0.35, ge=0.0, le=1.0)
+    SMOOTHING_ALPHA: float = Field(default=0.60, ge=0.0, le=1.0)
     # Degrees of slack around a threshold before a rule flips state. Prevents
     # flicker between CORRECT and INCORRECT on jittery landmarks.
     HYSTERESIS_DEG: float = Field(default=3.0, ge=0.0)

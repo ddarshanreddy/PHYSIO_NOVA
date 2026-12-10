@@ -1,18 +1,42 @@
 "use client";
 
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import { SkeletonOverlay } from "./skeleton-overlay";
-import { Camera, CameraOff, AlertCircle, RefreshCw, Eye } from "lucide-react";
+import { Camera, CameraOff, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DetectedDeviation, JointAngleTelemetry, PoseLandmark, PostureStatus } from "@/types";
 
 interface CameraPreviewProps {
   isStreaming: boolean;
   onStreamToggle?: (active: boolean) => void;
-  accuracy: number;
+  captureActive?: boolean;
+  onFrameCapture?: (dataUrl: string) => Promise<void> | void;
+  landmarks?: PoseLandmark[];
+  postureStatus?: PostureStatus;
+  deviations?: DetectedDeviation[];
+  jointAngles?: JointAngleTelemetry[];
+  correctionMessage?: string | null;
+  fps?: number;
 }
 
-export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraPreviewProps) {
+export function CameraPreview({
+  isStreaming,
+  onStreamToggle,
+  captureActive = false,
+  onFrameCapture,
+  landmarks = [],
+  postureStatus = "UNCERTAIN",
+  deviations = [],
+  jointAngles = [],
+  correctionMessage,
+  fps = 5,
+}: CameraPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inFlightRef = useRef(false);
+  const onFrameRef = useRef(onFrameCapture);
+  onFrameRef.current = onFrameCapture;
+
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(false);
@@ -23,7 +47,7 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
 
     try {
       if (!navigator?.mediaDevices?.getUserMedia) {
-        throw new Error("WebCam MediaDevices API is not supported in this browser.");
+        throw new Error("Webcam MediaDevices API is not supported in this browser.");
       }
 
       const mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -52,7 +76,7 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
     }
   };
 
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
       setStream(null);
@@ -61,9 +85,19 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
       videoRef.current.srcObject = null;
     }
     onStreamToggle?.(false);
-  };
+  }, [stream, onStreamToggle]);
 
-  // Safe disposal of camera hardware tracks on unmount
+  // Safe disposal of camera hardware tracks on unmount or when parent stops stream
+  useEffect(() => {
+    if (!isStreaming && stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      setStream(null);
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    }
+  }, [isStreaming, stream]);
+
   useEffect(() => {
     return () => {
       if (stream) {
@@ -72,8 +106,58 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
     };
   }, [stream]);
 
+  // Non-blocking throttled frame capture loop for real-time MediaPipe + ML analysis
+  useEffect(() => {
+    if (!stream || !isStreaming || !captureActive || !onFrameRef.current) return;
+
+    if (!canvasRef.current) {
+      canvasRef.current = document.createElement("canvas");
+    }
+
+    const intervalMs = Math.max(120, Math.round(1000 / fps));
+    const timer = window.setInterval(async () => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas || video.readyState < 2 || inFlightRef.current) return;
+      if (video.videoWidth === 0 || video.videoHeight === 0) return;
+
+      const targetW = 640;
+      const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW) || 360;
+      canvas.width = targetW;
+      canvas.height = targetH;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.drawImage(video, 0, 0, targetW, targetH);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+
+      inFlightRef.current = true;
+      try {
+        await onFrameRef.current?.(dataUrl);
+      } finally {
+        inFlightRef.current = false;
+      }
+    }, intervalMs);
+
+    return () => {
+      window.clearInterval(timer);
+      inFlightRef.current = false;
+    };
+  }, [stream, isStreaming, captureActive, fps]);
+
+  const borderClass = !stream
+    ? "border-border"
+    : postureStatus === "CORRECT"
+    ? "border-emerald-500/70 shadow-emerald-500/15"
+    : postureStatus === "INCORRECT"
+    ? "border-red-500/80 shadow-red-500/20"
+    : "border-primary/50";
+
   return (
-    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-border shadow-2xl flex items-center justify-center">
+    <div
+      className={`relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border-2 shadow-2xl flex items-center justify-center transition-colors duration-200 ${borderClass}`}
+    >
       {/* Video Stream Element */}
       <video
         ref={videoRef}
@@ -85,8 +169,15 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
         }`}
       />
 
-      {/* Skeleton Landmark Layer */}
-      <SkeletonOverlay isActive={Boolean(stream)} accuracy={accuracy} />
+      {/* Real-time MediaPipe Skeleton Landmark Layer */}
+      <SkeletonOverlay
+        isActive={Boolean(stream)}
+        landmarks={landmarks}
+        postureStatus={postureStatus}
+        deviations={deviations}
+        jointAngles={jointAngles}
+        correctionMessage={correctionMessage}
+      />
 
       {/* Standby / Permission Interface when camera is off */}
       {!stream && (
@@ -100,8 +191,8 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
               Camera Ready for Posture Tracking
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Enable your camera to activate real-time biomechanical analysis. Camera frames remain
-              processed on-device for posture feedback.
+              Enable your camera to activate live MediaPipe pose detection, green/red posture
+              feedback, and automatic repetition counting.
             </p>
           </div>
 
@@ -139,7 +230,7 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
         <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 backdrop-blur-md">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            MediaPipe Tracking Active
+            {captureActive ? "Live AI Tracking" : "Camera Ready"}
           </span>
           <Button
             onClick={stopCamera}
@@ -155,4 +246,3 @@ export function CameraPreview({ isStreaming, onStreamToggle, accuracy }: CameraP
     </div>
   );
 }
-

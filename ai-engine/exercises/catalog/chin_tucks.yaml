@@ -91,8 +91,8 @@ repetition:
   direction: increase          # neutral -> retracted raises the angle
   rest_value: 170.0
   peak_value: 179.0
-  min_travel: 6.0
-  hysteresis: 3.0
+  min_travel: 4.5
+  hysteresis: 2.2
   min_duration_s: 0.8
   max_duration_s: 12.0
 
@@ -139,7 +139,7 @@ rules:
     kind: distance_range
     distance_key: ear_shoulder_gap
     phase: any
-    min: 0.06
+    min: 0.03
     max: 1.0
     severity: medium
     deviation_message: Your shoulders are creeping up towards your ears.

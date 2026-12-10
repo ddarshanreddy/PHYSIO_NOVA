@@ -1,10 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/shared/dashboard-layout";
 import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { MOCK_PATIENT_ANALYTICS, MOCK_PATIENTS } from "@/data/mock-data";
+import { sessionService } from "@/services/session.service";
+import { ExerciseSession } from "@/types";
 import {
   Flame,
   CheckCircle2,
@@ -33,6 +35,11 @@ import {
 export default function PatientProgressPage() {
   const analytics = MOCK_PATIENT_ANALYTICS;
   const patient = MOCK_PATIENTS[0];
+  const [realSessions, setRealSessions] = useState<ExerciseSession[]>([]);
+
+  useEffect(() => {
+    setRealSessions(sessionService.getLocalSessions());
+  }, []);
 
   const totalReps = analytics.weeklyProgress.reduce((sum, d) => sum + d.repsCompleted, 0);
   const targetReps = analytics.weeklyProgress.reduce((sum, d) => sum + d.targetReps, 0);
@@ -271,6 +278,57 @@ export default function PatientProgressPage() {
             <p className="text-emerald-400 font-bold mt-1">Ahead of schedule</p>
           </div>
         </div>
+      </div>
+
+      {/* Recorded Live AI Sessions */}
+      <div className="rounded-2xl border border-border/80 bg-slate-900/60 p-6 mt-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-white">Recorded Live AI Sessions</h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Actual sessions completed in AI Rehab Live (valid vs. incorrect repetitions)
+            </p>
+          </div>
+          <Badge variant="violet" className="text-[10px]">
+            {realSessions.length} Recorded
+          </Badge>
+        </div>
+
+        {realSessions.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            No live AI sessions recorded yet. Complete a session in AI Rehab Live to see real metrics here.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {realSessions.slice(0, 8).map((s) => (
+              <div
+                key={s.id}
+                className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <p className="font-semibold text-white">{s.exerciseTitle}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {new Date(s.timestamp).toLocaleString()} · {Math.floor(s.durationSeconds / 60)}m{" "}
+                    {s.durationSeconds % 60}s
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-emerald-400 font-semibold">
+                    {s.repsCompleted}/{s.repsTarget} valid
+                  </span>
+                  {typeof s.incorrectRepsCompleted === "number" && (
+                    <span className="text-red-400 font-semibold">
+                      {s.incorrectRepsCompleted} invalid
+                    </span>
+                  )}
+                  <Badge variant="outline" className="text-[10px]">
+                    {s.accuracyScore}% acc
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );

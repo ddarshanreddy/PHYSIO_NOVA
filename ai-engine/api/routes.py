@@ -159,6 +159,10 @@ def build_router(engine: AnalysisEngine) -> APIRouter:
     def list_exercises() -> ExerciseListResponse:
         return engine.exercise_list()
 
+    @router.get("/api/v1/ai/model-info", tags=["ai"])
+    def get_model_info() -> dict:
+        return engine.model_info()
+
     @router.post("/api/v1/ai/analyze-frame", response_model=AnalysisResult, tags=["ai"])
     def analyze_frame(request: AnalyzeFrameRequest) -> AnalysisResult | JSONResponse:
         try:

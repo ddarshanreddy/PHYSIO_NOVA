@@ -34,7 +34,8 @@ from core.config import Settings, get_settings
 from core.logging import get_logger
 from exercises.registry import CatalogError, ExerciseRegistry
 from exercises.schema import FeedbackMessages
-from features.angles import FeatureExtractor
+from features.angles import FeatureExtractor, angle_deg
+from inference.pkl_model_service import PKLModelService
 from inference.state import SessionStore
 from pose.landmarker import PoseEstimator, decode_frame
 from schemas.landmarks import LandmarkPoint, PoseFrame, landmark_index
@@ -104,6 +105,8 @@ class AnalysisEngine:
                 log.error("Exercise catalog failed to load: %s", exc)
 
         self.estimator = estimator or PoseEstimator(self.settings)
+        self.pkl_model = PKLModelService(self.settings.PKL_MODEL_PATH)
+        self.pkl_model.load()
         self.sessions = sessions or SessionStore(
             ttl_seconds=self.settings.SESSION_STATE_TTL_SECONDS,
             max_sessions=self.settings.SESSION_STATE_MAX_ENTRIES,
@@ -155,6 +158,10 @@ class AnalysisEngine:
         ]
         return ExerciseListResponse(exercises=summaries, total=len(summaries))
 
+    def model_info(self) -> dict:
+        """Return metadata & feature schema for the loaded PHYSIONOVA_Model.pkl."""
+        return self.pkl_model.info()
+
     def close(self) -> None:
         self.estimator.close()
 
@@ -185,7 +192,8 @@ class AnalysisEngine:
         pose_frames: List[PoseFrame] = []
         for index, data in enumerate(frames):
             image = decode_frame(data)  # ValueError -> caller maps to 422
-            pose_frames.append(self.estimator.detect(image, frame_index=index))
+            detected_frame = self.estimator.detect(image, frame_index=index)
+            pose_frames.append(self._adapt_live_pose_frame(detected_frame))
         return self.analyze_pose_frames(
             pose_frames,
             exercise_id=exercise_id,
@@ -365,12 +373,37 @@ class AnalysisEngine:
         feedback = build_feedback(exercise, status, primary_outcomes)
         deviations = [to_deviation(o) for o in primary_outcomes if o.failed]
 
+        valid_reps = state.repetition.count if state else 0
+        invalid_reps = state.repetition.rejected if state else 0
+
+        pkl_pred = self.pkl_model.predict(
+            primary_frame,
+            min_visibility=exercise.confidence.min_landmark_visibility,
+            repetitions=valid_reps,
+            sets=1 if session_id else None,
+            posture_score=accuracy,
+            compensation_detected=(
+                status == PostureStatus.INCORRECT
+                if status != PostureStatus.UNCERTAIN
+                else None
+            ),
+        )
+        pkl_label = pkl_pred.predicted_exercise if pkl_pred else None
+        pkl_conf = pkl_pred.confidence if pkl_pred else None
+        if pkl_pred is not None and state is not None:
+            pkl_label, pkl_conf = state.smooth_prediction(
+                pkl_pred.predicted_exercise, pkl_pred.confidence
+            )
+
         return self._finalize(
             AnalysisResult(
                 exerciseId=exercise_id,
                 exerciseKey=exercise.key,
                 exerciseRecognized=True,
                 detectedExercise=exercise.name,
+                pklPredictedExercise=pkl_label,
+                pklConfidence=pkl_conf,
+                pklTopPredictions=pkl_pred.top_predictions if pkl_pred else [],
                 sessionId=session_id,
                 landmarks=list(primary_frame.landmarks),
                 landmarkConfidence=primary_visibility,
@@ -380,7 +413,9 @@ class AnalysisEngine:
                     description=primary_phase.description,
                     confidence=primary_phase.confidence,
                 ),
-                repetitionCount=state.repetition.count if state else 0,
+                repetitionCount=valid_reps,
+                incorrectRepetitionCount=invalid_reps,
+                totalRepetitionCount=valid_reps + invalid_reps,
                 postureStatus=status,
                 deviations=deviations,
                 correctionMessage=feedback[0] if status != PostureStatus.CORRECT and feedback else None,
@@ -390,6 +425,9 @@ class AnalysisEngine:
                 modelVersion=model_version,
                 thresholdsValidated=exercise.thresholds_validated,
                 warnings=warnings,
+                debugInfo=self._build_debug_info(
+                    primary_frame, exercise, primary_features, state
+                ),
             ),
             started,
         )
@@ -454,12 +492,24 @@ class AnalysisEngine:
             return
 
         ts_lookup = self._timestamp_lookup(pose_frames, timestamps_ms)
-        by_index = {frame.frame_index: features for frame, features, _, _ in evaluations}
+        by_index = {
+            frame.frame_index: (
+                features,
+                not any(
+                    o.status == PostureStatus.INCORRECT
+                    and o.reason == "out_of_range"
+                    and o.severity in ("high", "medium")
+                    for o in outcomes
+                ),
+            )
+            for frame, features, _, outcomes in evaluations
+        }
 
         for frame in pose_frames:
-            features = by_index.get(frame.frame_index)
-            if features is None:
+            entry = by_index.get(frame.frame_index)
+            if entry is None:
                 continue
+            features, posture_valid = entry
             signal = features.angle(strategy.signal_key)
             update_repetition(
                 state.repetition,
@@ -467,9 +517,18 @@ class AnalysisEngine:
                 signal,
                 ts_lookup.get(frame.frame_index),
                 phase=None,
+                posture_valid=posture_valid,
             )
 
         rep = state.repetition
+        if rep.rep_event_triggered:
+            log.info(
+                "REP_COUNTED session=%s exercise=%s count=%d anchor=%.1f",
+                state.session_id,
+                exercise.key,
+                rep.count,
+                rep.anchor or 0.0,
+            )
         if rep.count == 0 and rep.rejected == 0 and rep.observed_range is not None:
             if rep.observed_range < strategy.min_travel:
                 warnings.append(
@@ -538,3 +597,128 @@ class AnalysisEngine:
             landmarks=points,
             frame_index=frame_index,
         )
+
+    @staticmethod
+    def _adapt_live_pose_frame(frame: PoseFrame) -> PoseFrame:
+        """Make live webcam pose frames resilient to side-facing & seated framing.
+
+        1. Side-mirror fallback: if a left_* landmark is occluded/missing while its
+           right_* counterpart is clearly visible (or vice versa), mirror the visible
+           side so single-sided exercises work regardless of which side faces the cam.
+        2. Seated hip fallback: if shoulders are visible but hips are below the desk
+           frame, synthesize vertical torso hip anchors below the visible shoulders.
+        """
+        if not frame.detected or not frame.landmarks:
+            return frame
+
+        by_name = {lm.name: lm for lm in frame.landmarks}
+        updated = dict(by_name)
+        vis_floor = 0.45
+
+        def _is_vis(name: str) -> bool:
+            lm = updated.get(name)
+            return lm is not None and (lm.visibility is None or lm.visibility >= vis_floor)
+
+        for suffix in ("ear", "shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "foot_index"):
+            l_name = f"left_{suffix}"
+            r_name = f"right_{suffix}"
+            l_ok = _is_vis(l_name)
+            r_ok = _is_vis(r_name)
+            if not l_ok and r_ok:
+                src = updated[r_name]
+                try:
+                    idx = landmark_index(l_name)
+                    updated[l_name] = LandmarkPoint(
+                        name=l_name, x=src.x, y=src.y, z=src.z,
+                        visibility=src.visibility, presence=src.presence, index=idx,
+                    )
+                except KeyError:
+                    pass
+            elif not r_ok and l_ok:
+                src = updated[l_name]
+                try:
+                    idx = landmark_index(r_name)
+                    updated[r_name] = LandmarkPoint(
+                        name=r_name, x=src.x, y=src.y, z=src.z,
+                        visibility=src.visibility, presence=src.presence, index=idx,
+                    )
+                except KeyError:
+                    pass
+
+        for side in ("left", "right"):
+            s_name = f"{side}_shoulder"
+            h_name = f"{side}_hip"
+            if _is_vis(s_name) and not _is_vis(h_name):
+                sh = updated[s_name]
+                try:
+                    idx = landmark_index(h_name)
+                    updated[h_name] = LandmarkPoint(
+                        name=h_name,
+                        x=sh.x,
+                        y=min(0.98, sh.y + 0.35),
+                        z=sh.z,
+                        visibility=sh.visibility,
+                        presence=sh.presence,
+                        index=idx,
+                    )
+                except KeyError:
+                    pass
+
+        return PoseFrame(
+            detected=frame.detected,
+            landmarks=sorted(updated.values(), key=lambda p: p.index),
+            world_landmarks=frame.world_landmarks,
+            image_width=frame.image_width,
+            image_height=frame.image_height,
+            frame_index=frame.frame_index,
+        )
+
+    @staticmethod
+    def _build_debug_info(frame: PoseFrame, exercise, features, state) -> dict:
+        """Compute all 8 standard bilateral joint angles + FSM diagnostic state."""
+        vis_floor = 0.40
+
+        def _ang(a: str, b: str, c: str) -> Optional[float]:
+            pa, pb, pc = frame.get(a), frame.get(b), frame.get(c)
+            if not pa or not pb or not pc:
+                return None
+            if any(
+                (p.visibility is not None and p.visibility < vis_floor)
+                for p in (pa, pb, pc)
+            ):
+                return None
+            val = angle_deg(pa, pb, pc)
+            return round(val, 1) if val > 1e-6 else None
+
+        all_angles = {
+            "leftElbow": _ang("left_shoulder", "left_elbow", "left_wrist"),
+            "rightElbow": _ang("right_shoulder", "right_elbow", "right_wrist"),
+            "leftShoulder": _ang("left_hip", "left_shoulder", "left_elbow"),
+            "rightShoulder": _ang("right_hip", "right_shoulder", "right_elbow"),
+            "leftHip": _ang("left_shoulder", "left_hip", "left_knee"),
+            "rightHip": _ang("right_shoulder", "right_hip", "right_knee"),
+            "leftKnee": _ang("left_hip", "left_knee", "left_ankle"),
+            "rightKnee": _ang("right_hip", "right_knee", "right_ankle"),
+        }
+        sig_key = exercise.repetition.signal_key
+        sig_val = features.angle(sig_key) if sig_key else None
+        rep = state.repetition if state is not None else None
+        return {
+            "allJointAngles": all_angles,
+            "signalKey": sig_key,
+            "signalValue": round(sig_val, 1) if sig_val is not None else None,
+            "anchorValue": round(rep.anchor, 1) if rep and rep.anchor is not None else None,
+            "observedTravel": (
+                round(rep.observed_range, 1)
+                if rep and rep.observed_range is not None
+                else 0.0
+            ),
+            "requiredTravel": exercise.repetition.min_travel,
+            "fsmState": rep.fsm_state if rep else "NO_ACTIVE_SESSION",
+            "repEventTriggered": bool(rep.rep_event_triggered) if rep else False,
+            "notCountedReason": (
+                rep.last_reason
+                if rep
+                else "Press Start Session to activate the repetition state machine"
+            ),
+        }

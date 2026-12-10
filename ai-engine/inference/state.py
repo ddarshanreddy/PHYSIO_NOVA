@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Deque, Dict, Optional, Tuple
 
 from analysis.repetition import RepetitionState
 from features.angles import ema_smooth
@@ -28,6 +28,8 @@ class SessionState:
     exercise_key: str
     repetition: RepetitionState
     smoothed: Dict[str, float] = field(default_factory=dict)
+    prediction_window: Deque[Tuple[str, float]] = field(default_factory=lambda: deque(maxlen=6))
+    confirmed_exercise: Optional[str] = None
     frame_count: int = 0
     created_at: float = field(default_factory=time.monotonic)
     last_seen: float = field(default_factory=time.monotonic)
@@ -40,6 +42,24 @@ class SessionState:
         smoothed = ema_smooth(self.smoothed.get(angle_key), value, alpha)
         self.smoothed[angle_key] = smoothed
         return smoothed
+
+    def smooth_prediction(
+        self, label: str, confidence: float, min_votes: int = 2, min_confidence: float = 0.20
+    ) -> Tuple[str, float]:
+        """Stabilize PKL exercise classification across consecutive frames."""
+        if confidence >= min_confidence:
+            self.prediction_window.append((label, confidence))
+        if not self.prediction_window:
+            return ("Detecting Exercise...", confidence)
+        counts = Counter(lbl for lbl, _ in self.prediction_window)
+        top_label, top_count = counts.most_common(1)[0]
+        if top_count >= min_votes:
+            self.confirmed_exercise = top_label
+        if self.confirmed_exercise is None:
+            return ("Detecting Exercise...", confidence)
+        confs = [c for lbl, c in self.prediction_window if lbl == self.confirmed_exercise]
+        avg_conf = sum(confs) / len(confs) if confs else confidence
+        return (self.confirmed_exercise, round(avg_conf, 4))
 
 
 class SessionStore:

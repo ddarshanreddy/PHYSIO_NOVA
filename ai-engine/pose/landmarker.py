@@ -25,7 +25,12 @@ import numpy as np
 
 from core.config import Settings, get_settings
 from core.logging import get_logger
-from schemas.landmarks import POSE_LANDMARK_COUNT, LandmarkPoint, PoseFrame
+from schemas.landmarks import (
+    POSE_LANDMARK_COUNT,
+    POSE_LANDMARK_NAMES,
+    LandmarkPoint,
+    PoseFrame,
+)
 
 log = get_logger("pose")
 

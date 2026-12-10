@@ -96,6 +96,16 @@ def create_app(engine: Optional[AnalysisEngine] = None) -> FastAPI:
             content=ErrorResponse(detail=str(exc), code="invalid_input").model_dump(),
         )
 
+    @app.exception_handler(Exception)
+    async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+        log.exception("Unhandled AI engine error: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content=ErrorResponse(
+                detail=f"Internal AI engine error: {exc}", code="internal_error"
+            ).model_dump(),
+        )
+
     if settings.CORS_ORIGINS:
         app.add_middleware(
             CORSMiddleware,

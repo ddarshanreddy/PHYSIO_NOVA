@@ -9,6 +9,7 @@ by one integration test marked ``slow`` that uses a real blank frame, because
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Dict, Tuple
 
 import pytest
@@ -20,6 +21,11 @@ from schemas.landmarks import LandmarkPoint, PoseFrame, landmark_index
 
 # name -> (x, y, z, visibility)
 CoordSet = Dict[str, Tuple[float, float, float, float]]
+
+# Label subset used by the synthetic fixture dataset shared by the
+# preprocessing and training suites. Four classes keep generation fast while
+# still exercising a multi-class split.
+FIXTURE_LABELS = ["chin_tucks", "wall_angels", "pelvic_tilts", "ankle_alphabet"]
 
 
 def pose_frame(coords: CoordSet, frame_index: int = 0, detected: bool = True) -> PoseFrame:
@@ -114,3 +120,44 @@ def client(engine):
 
     with TestClient(create_app(engine)) as test_client:
         yield test_client
+
+
+# --- synthetic dataset (Stage 5 pipeline) ------------------------------------
+
+
+@pytest.fixture(scope="session")
+def fixture_root(tmp_path_factory) -> Path:
+    """Small synthetic dataset, generated once for the whole session.
+
+    Clearly non-clinical: see ``datasets/README.md``. Used by both the
+    preprocessing and training suites so the two halves are tested against the
+    same material.
+    """
+    from preprocessing.synthetic import make_synthetic_dataset
+
+    root = tmp_path_factory.mktemp("fixture_dataset")
+    make_synthetic_dataset(
+        root,
+        labels=FIXTURE_LABELS,
+        subjects=8,
+        clips_per_subject=4,
+        frames=20,
+        seed=11,
+    )
+    return root
+
+
+@pytest.fixture(scope="session")
+def fixture_manifest(fixture_root):
+    from preprocessing.manifest import DatasetManifest
+
+    return DatasetManifest.load(fixture_root / "manifest.json")
+
+
+@pytest.fixture(scope="session")
+def processed(fixture_root):
+    """Run the full preprocessing pipeline once and share the result."""
+    from preprocessing.pipeline import PipelineConfig, run_pipeline
+    from preprocessing.split import SplitConfig
+
+    return run_pipeline(PipelineConfig(root=fixture_root, split=SplitConfig(seed=3)))

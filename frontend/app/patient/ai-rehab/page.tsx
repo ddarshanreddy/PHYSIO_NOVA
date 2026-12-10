@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/shared/dashboard-layout";
@@ -9,6 +9,7 @@ import { PostureFeedbackPanel } from "@/components/ai/posture-feedback-panel";
 import { RepetitionCounter } from "@/components/ai/repetition-counter";
 import { ExerciseTimer } from "@/components/ai/exercise-timer";
 import { PrivacyNoticeModal } from "@/components/ai/privacy-notice-modal";
+import { DeveloperDebugPanel } from "@/components/ai/developer-debug-panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -29,19 +30,23 @@ import { useRehabStore } from "@/store/use-rehab-store";
 import { aiService } from "@/services/ai.service";
 import { sessionService } from "@/services/session.service";
 import { MOCK_EXERCISES, MOCK_PATIENTS } from "@/data/mock-data";
-import { ExerciseSession } from "@/types";
+import { AIModelInfo, ExerciseSession } from "@/types";
 import {
-  Cpu,
-  Play,
-  Pause,
-  Square,
-  RotateCcw,
-  Repeat,
+  Activity,
+  AlertTriangle,
+  Brain,
+  Bug,
   CheckCircle2,
+  Cpu,
+  Pause,
+  Play,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
+  Square,
   TrendingUp,
   Video,
+  XCircle,
 } from "lucide-react";
 
 export default function AiRehabPage() {
@@ -50,11 +55,23 @@ export default function AiRehabPage() {
 
   const {
     currentExercise,
+    aiSessionId,
     sessionState,
     repsCompleted,
+    incorrectReps,
+    totalReps,
     targetReps,
     accuracyScore,
     postureStabilityScore,
+    postureStatus,
+    movementPhase,
+    landmarks,
+    deviations,
+    correctionMessage,
+    pklPredictedExercise,
+    pklConfidence,
+    lastLatencyMs,
+    debugInfo,
     elapsedSeconds,
     liveFeedback,
     telemetry,
@@ -66,23 +83,33 @@ export default function AiRehabPage() {
     resumeSession,
     endSession,
     resetSession,
-    incrementRep,
     tickSecond,
     setCameraActive,
     acceptPrivacyNotice,
+    applyAnalysisResult,
   } = useRehabStore();
 
   const [consentOpen, setConsentOpen] = useState(() => !privacyNoticeAccepted);
   const [engineConnected, setEngineConnected] = useState<boolean | null>(null);
+  const [modelInfo, setModelInfo] = useState<AIModelInfo | null>(null);
+  const [showModelInfo, setShowModelInfo] = useState(false);
+  const [showDebugPanel, setShowDebugPanel] = useState(false);
+  const [frameError, setFrameError] = useState<string | null>(null);
   const [savedSession, setSavedSession] = useState<ExerciseSession | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const recordingRef = useRef(false);
 
-  // AI engine reachability check
+  // AI engine + PHYSIONOVA_Model.pkl reachability check
   useEffect(() => {
     let active = true;
     aiService.checkEngineHealth().then((result) => {
-      if (active) setEngineConnected(result.connected);
+      if (!active) return;
+      setEngineConnected(result.connected);
+      if (result.connected) {
+        aiService.getModelInfo().then((info) => {
+          if (active && info) setModelInfo(info);
+        });
+      }
     });
     return () => {
       active = false;
@@ -101,9 +128,11 @@ export default function AiRehabPage() {
     if (sessionState !== "completed" || recordingRef.current) return;
     recordingRef.current = true;
 
-    const optimalAngles = telemetry.filter((t) => t.isOptimal).length;
-    const rangeMin = telemetry.length > 0 ? Math.min(...telemetry.map((t) => t.currentAngle)) : 0;
-    const rangeMax = telemetry.length > 0 ? Math.max(...telemetry.map((t) => t.currentAngle)) : 0;
+    const optimalAngles = telemetry.filter((t) => t.isOptimal === true).length;
+    const rangeMin =
+      telemetry.length > 0 ? Math.min(...telemetry.map((t) => t.currentAngle)) : 0;
+    const rangeMax =
+      telemetry.length > 0 ? Math.max(...telemetry.map((t) => t.currentAngle)) : 0;
 
     sessionService
       .recordSession({
@@ -112,6 +141,8 @@ export default function AiRehabPage() {
         exerciseId: currentExercise.id,
         exerciseTitle: currentExercise.title,
         repsCompleted,
+        incorrectRepsCompleted: incorrectReps,
+        totalRepsAttempted: totalReps,
         repsTarget: targetReps,
         accuracyScore,
         durationSeconds: elapsedSeconds,
@@ -119,9 +150,12 @@ export default function AiRehabPage() {
           telemetry.length > 0
             ? Math.round((optimalAngles / telemetry.length) * 100)
             : postureStabilityScore,
-        rangeOfMotionMin: rangeMin,
-        rangeOfMotionMax: rangeMax,
-        feedbackEvents: liveFeedback.slice(0, 5),
+        rangeOfMotionMin: Math.round(rangeMin),
+        rangeOfMotionMax: Math.round(rangeMax),
+        feedbackEvents: [
+          ...deviations.map((d) => d.message),
+          ...liveFeedback,
+        ].slice(0, 6),
         status: "completed",
       })
       .then((saved) => {
@@ -136,12 +170,36 @@ export default function AiRehabPage() {
     currentExercise.id,
     currentExercise.title,
     repsCompleted,
+    incorrectReps,
+    totalReps,
     targetReps,
     accuracyScore,
     elapsedSeconds,
     postureStabilityScore,
+    deviations,
     liveFeedback,
   ]);
+
+  const handleFrameCapture = useCallback(
+    async (dataUrl: string) => {
+      try {
+        const result = await aiService.analyzeFrame({
+          exerciseId: currentExercise.id,
+          sessionId: sessionState === "active" ? aiSessionId : undefined,
+          videoFrameDataUrl: dataUrl,
+          timestamp: Date.now(),
+        });
+        setFrameError(null);
+        setEngineConnected(true);
+        applyAnalysisResult(result);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "AI engine unreachable";
+        setFrameError(msg);
+        setEngineConnected(false);
+      }
+    },
+    [aiSessionId, applyAnalysisResult, currentExercise.id, sessionState]
+  );
 
   const handleConsentAccept = () => {
     acceptPrivacyNotice();
@@ -214,28 +272,103 @@ export default function AiRehabPage() {
               {statusBadge}
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Real-time biomechanical telemetry powered by on-device pose estimation
+              Real-time MediaPipe pose detection, green/red posture feedback &amp; ML exercise recognition
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge
-            variant={engineConnected === null ? "secondary" : engineConnected ? "success" : "warning"}
+            variant={engineConnected === null ? "secondary" : engineConnected ? "success" : "destructive"}
             className="text-[10px]"
           >
             {engineConnected === null
               ? "Checking AI Engine..."
               : engineConnected
-              ? "AI Engine Connected"
-              : "AI Engine Offline · Demo Telemetry"}
+                ? `AI Engine Connected${lastLatencyMs ? ` · ${Math.round(lastLatencyMs)}ms` : ""}`
+                : "AI Engine Offline (Port 8010)"}
           </Badge>
+          {modelInfo?.loaded && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 text-[10px] px-2.5"
+              onClick={() => setShowModelInfo((v) => !v)}
+            >
+              <Brain className="w-3 h-3 mr-1 text-violet-400" />
+              PKL Model: {modelInfo.classCount} Classes
+            </Button>
+          )}
+          <Button
+            variant={showDebugPanel ? "default" : "outline"}
+            size="sm"
+            className="h-6 text-[10px] px-2.5"
+            onClick={() => setShowDebugPanel((v) => !v)}
+          >
+            <Bug className="w-3 h-3 mr-1" />
+            Debug Panel
+          </Button>
           <Badge variant="violet" className="text-[10px] flex items-center gap-1">
             <ShieldCheck className="w-3 h-3" />
-            On-Device Processing
+            Live Webcam
           </Badge>
         </div>
       </div>
+
+      {/* Developer Calibration & FSM Debug Panel */}
+      {showDebugPanel && (
+        <DeveloperDebugPanel
+          isCameraActive={isCameraActive}
+          landmarks={landmarks}
+          selectedExercise={currentExercise.title}
+          predictedExercise={pklPredictedExercise}
+          predictionConfidence={pklConfidence}
+          postureStatus={postureStatus}
+          movementPhase={movementPhase}
+          validReps={repsCompleted}
+          incorrectReps={incorrectReps}
+          totalReps={totalReps}
+          debugInfo={debugInfo}
+        />
+      )}
+
+      {/* Collapsible PKL Model Info Card */}
+      {showModelInfo && modelInfo && (
+        <div className="mb-6 rounded-xl border border-violet-500/30 bg-slate-900/80 p-4 text-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-slate-100 flex items-center gap-1.5">
+              <Brain className="w-4 h-4 text-violet-400" />
+              Loaded Artifact: PHYSIONOVA_Model.pkl ({modelInfo.estimatorType})
+            </span>
+            <Badge variant="success" className="text-[10px]">
+              Loaded · {modelInfo.featureCount} Features
+            </Badge>
+          </div>
+          <p className="text-muted-foreground">{modelInfo.note}</p>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {modelInfo.classes.map((cls) => (
+              <span
+                key={cls}
+                className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-slate-200"
+              >
+                {cls}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {engineConnected === false && (
+        <div className="mb-4 p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>
+            AI Engine on port 8010 is unreachable ({frameError ?? "offline"}). Start{" "}
+            <code className="px-1 py-0.5 rounded bg-slate-900">uvicorn api.app:app --port 8010</code>{" "}
+            inside <code className="px-1 py-0.5 rounded bg-slate-900">ai-engine/</code> for live
+            MediaPipe &amp; PKL inference.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* LEFT: Camera + Controls */}
@@ -271,35 +404,54 @@ export default function AiRehabPage() {
             </div>
           </div>
 
-          {/* Camera */}
+          {/* Camera with Live GREEN/RED Skeleton Overlay */}
           <CameraPreview
             isStreaming={isCameraActive}
-            accuracy={accuracyScore}
             onStreamToggle={setCameraActive}
+            captureActive={
+              isCameraActive && (sessionState === "active" || sessionState === "idle")
+            }
+            onFrameCapture={handleFrameCapture}
+            landmarks={landmarks}
+            postureStatus={postureStatus}
+            deviations={deviations}
+            jointAngles={telemetry}
+            correctionMessage={correctionMessage}
+            fps={5}
           />
 
-          {/* Live pills */}
+          {/* Live Telemetry Pills */}
           <div className="flex flex-wrap items-center gap-2">
             <ExerciseTimer elapsedSeconds={elapsedSeconds} />
             <RepetitionCounter completed={repsCompleted} target={targetReps} />
-            <span className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-muted-foreground">Accuracy:</span>
-              <span className="font-bold text-emerald-400">{accuracyScore}%</span>
+            <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-muted-foreground">Valid:</span>
+              <span className="font-bold text-emerald-400">{repsCompleted}</span>
+            </span>
+            <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+              <XCircle className="w-3.5 h-3.5 text-red-400" />
+              <span className="text-muted-foreground">Invalid:</span>
+              <span className="font-bold text-red-400">{incorrectReps}</span>
+            </span>
+            <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+              <Activity className="w-3.5 h-3.5 text-primary" />
+              <span className="text-muted-foreground">Phase:</span>
+              <span className="font-bold text-slate-100 capitalize">{movementPhase}</span>
             </span>
           </div>
 
           {/* Progress */}
           <div>
             <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="text-muted-foreground">Repetition Progress</span>
+              <span className="text-muted-foreground">Valid Repetition Progress</span>
               <span className="text-slate-300 font-semibold">
                 {repsCompleted} / {targetReps} ({progressPercent}%)
               </span>
             </div>
             <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
               <div
-                className="h-2.5 rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-300"
+                className="h-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-primary transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -310,7 +462,10 @@ export default function AiRehabPage() {
             <div className="flex flex-wrap items-center gap-2">
               {sessionState === "idle" || sessionState === "completed" ? (
                 <Button
-                  onClick={startSession}
+                  onClick={() => {
+                    recordingRef.current = false;
+                    startSession();
+                  }}
                   size="sm"
                   className="shadow-md shadow-primary/20"
                 >
@@ -330,22 +485,17 @@ export default function AiRehabPage() {
               )}
 
               {(sessionState === "active" || sessionState === "paused") && (
-                <>
-                  <Button onClick={endSession} size="sm" variant="destructive">
-                    <Square className="w-3.5 h-3.5 mr-1.5" />
-                    End Session
-                  </Button>
-                  <Button
-                    onClick={incrementRep}
-                    size="sm"
-                    variant="secondary"
-                    disabled={sessionState !== "active"}
-                    title="Demo control — increments the repetition counter"
-                  >
-                    <Repeat className="w-3.5 h-3.5 mr-1.5" />
-                    Log Repetition
-                  </Button>
-                </>
+                <Button
+                  onClick={() => {
+                    endSession();
+                    setCameraActive(false);
+                  }}
+                  size="sm"
+                  variant="destructive"
+                >
+                  <Square className="w-3.5 h-3.5 mr-1.5" />
+                  End Session
+                </Button>
               )}
 
               <Button onClick={handleReset} size="sm" variant="ghost">
@@ -355,13 +505,13 @@ export default function AiRehabPage() {
 
               <span className="text-[10px] text-muted-foreground ml-auto flex items-center gap-1.5">
                 <Video className="w-3 h-3" />
-                {isCameraActive ? "Camera streaming locally" : "Camera off"}
+                {isCameraActive ? "Webcam active" : "Camera off"}
               </span>
             </div>
 
             <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
-              Repetition counting runs on simulated pose telemetry while the AI inference worker is
-              offline — enable the camera to preview the skeletal landmark overlay.
+              Repetitions are counted automatically only when full movement range is completed with
+              valid posture (GREEN skeleton). Deviations highlight in RED and are excluded from valid reps.
             </p>
           </div>
         </div>
@@ -371,8 +521,12 @@ export default function AiRehabPage() {
           <PostureFeedbackPanel
             accuracy={accuracyScore}
             stability={postureStabilityScore}
+            postureStatus={postureStatus}
             messages={liveFeedback}
             telemetry={telemetry}
+            deviations={deviations}
+            pklPredictedExercise={pklPredictedExercise}
+            pklConfidence={pklConfidence}
           />
 
           <div className="rounded-xl border border-border/80 bg-slate-900/70 p-5 space-y-3">
@@ -421,18 +575,24 @@ export default function AiRehabPage() {
             <DialogTitle>Session Completed</DialogTitle>
           </div>
           <DialogDescription>
-            Your telemetry has been recorded and queued for therapist review.
+            Your real-time session performance report has been saved.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="p-3 rounded-lg bg-slate-950/50 border border-slate-800">
-            <span className="text-muted-foreground">Repetitions</span>
-            <p className="text-lg font-bold text-white mt-0.5">
+            <span className="text-muted-foreground">Valid Repetitions</span>
+            <p className="text-lg font-bold text-emerald-400 mt-0.5">
               {savedSession?.repsCompleted ?? repsCompleted}
               <span className="text-xs text-muted-foreground font-medium">
                 /{savedSession?.repsTarget ?? targetReps}
               </span>
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-950/50 border border-slate-800">
+            <span className="text-muted-foreground">Incorrect Repetitions</span>
+            <p className="text-lg font-bold text-red-400 mt-0.5">
+              {savedSession?.incorrectRepsCompleted ?? incorrectReps}
             </p>
           </div>
           <div className="p-3 rounded-lg bg-slate-950/50 border border-slate-800">
@@ -443,15 +603,15 @@ export default function AiRehabPage() {
             </p>
           </div>
           <div className="p-3 rounded-lg bg-slate-950/50 border border-slate-800">
-            <span className="text-muted-foreground">Posture Accuracy</span>
-            <p className="text-lg font-bold text-emerald-400 mt-0.5">
-              {savedSession?.accuracyScore ?? accuracyScore}%
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-slate-950/50 border border-slate-800">
-            <span className="text-muted-foreground">Session ID</span>
-            <p className="text-xs font-mono text-primary mt-1.5">
-              {savedSession?.id ?? "pending"}
+            <span className="text-muted-foreground">Correct Rep %</span>
+            <p className="text-lg font-bold text-primary mt-0.5">
+              {(savedSession?.totalRepsAttempted ?? totalReps) > 0
+                ? `${Math.round(
+                    ((savedSession?.repsCompleted ?? repsCompleted) /
+                      (savedSession?.totalRepsAttempted ?? totalReps)) *
+                      100
+                  )}%`
+                : "N/A"}
             </p>
           </div>
         </div>

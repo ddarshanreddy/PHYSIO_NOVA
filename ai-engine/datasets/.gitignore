@@ -1,0 +1,8 @@
+# Nothing under datasets/ is committed except the documentation itself.
+# Every payload — raw media, extracted landmarks, feature matrices, the
+# synthetic fixtures — is generated (python -m preprocessing.synthetic) and
+# re-derivable. See datasets/README.md §1.
+*
+!.gitignore
+!.gitkeep
+!README.md

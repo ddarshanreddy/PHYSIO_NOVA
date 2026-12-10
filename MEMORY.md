@@ -4,7 +4,13 @@
 > Read this file first. Inspect source code before assuming. Update incrementally after every meaningful change.
 > Never mark a feature complete without verification. Never record secrets.
 
-**Last updated:** 2026-11-11 (recovery session after Stage 4 interruption)
+**Last updated:** 2026-11-11 (repository audit for master Stage 5–10 execution)
+
+> **Companion documents (created in the 2026-11-11 audit):**
+> - [`CURRENT_STATUS.md`](CURRENT_STATUS.md) — honest per-layer status + test evidence
+> - [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) — the Stage 5–10 plan, with a **stage-numbering
+>   collision warning**: the master prompt's Stage 5 (dataset/training) is *not* MEMORY's Stage 5
+>   (AI engine foundation, already complete). Read that warning before acting on either file.
 
 ---
 
@@ -621,7 +627,30 @@ Honest limitations baked into the design (not bugs): `thresholdsValidated: false
 criterion declared `kind: unobservable`, and `exerciseRecognized: false` until `id_map.json` is
 filled from the seeded backend.
 
-### Task H — NEXT (the remaining stage)
+### Task I — Master prompt Stages 5–10 (2026-11-11 onward)
+**Read [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) first** — it holds the per-stage task
+tables. Audit findings that drive the plan:
+
+- **MobiPhysio dataset is absent** (exhaustive search: no files, only this mention).
+  Stage 5 therefore delivers a complete pipeline + documented expected layout, and must never
+  report fixture metrics as clinical results.
+- **`ai-engine/preprocessing/` and `training/` are empty `__init__.py` stubs**; torch not installed.
+- **Frontend data layer is mock-driven**: only `auth.service.ts` + `api-client.ts` are live;
+  `admin/analytics/appointment/doctor/exercise/patient/prescription/reports` services return
+  `MOCK_*` unconditionally; **22 of 31 pages import `@/data/mock-data` directly**.
+- **No WebSocket client exists in `frontend/`** (zero `new WebSocket`), though the backend relay
+  is complete and tested.
+- **`SkeletonOverlay` is decorative** — hardcoded coordinates and literal `ROM: 89°` /
+  `Knee: 178°`; `ai.service.analyzeFrame()` returns zeros. Stage 6 must drive both from inference.
+- **The WS relay trusts the client**: `pose_update` carries `repCount`/`jointAngles`/
+  `postureAlert` from the browser into broadcast + `posture_detection_events`. Stage 7 must make
+  the engine the source of truth.
+- **No session pause/resume endpoint** despite `SESSION_PAUSED` existing and the store exposing
+  `pauseSession`/`resumeSession`.
+- **`README.md` is stale** — still documents the deleted `backend/{api,core,models,schemas,
+  services,database}` dirs (R-11) and claims PyTorch/Pandas. Stage 10 rewrites it.
+
+### Task H — REMAINING (carried over)
 1. ~~**Git commit the remaining working tree (R-1)**~~ ✅ **DONE 2026-11-11** — `465c64b`
    (ai-engine) + `47e60d5` (backend, frontend, docs, MEMORY); tree clean.
 2. **Populate `ai-engine/exercises/id_map.json`** from the seeded `exercises` table — without it
