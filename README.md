@@ -85,8 +85,8 @@ Copy each `.env.example` to `.env` in its respective module directory:
 ### 1. Frontend (`frontend/.env.example`)
 | Variable | Description | Default |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Base URL for FastAPI backend | `http://localhost:8000/api/v1` |
-| `NEXT_PUBLIC_WS_URL` | WebSocket URL for real-time telemetry | `ws://localhost:8000/ws` |
+| `NEXT_PUBLIC_API_URL` | Base URL for FastAPI backend 
+| `NEXT_PUBLIC_WS_URL` | WebSocket URL for real-time telemetry 
 | `NEXT_PUBLIC_APP_NAME` | Client application display name | `PHYSIO_NOVA` |
 | `NEXT_PUBLIC_DEMO_MODE` | `true` = bundled mock data & preview logins (no backend needed); `false` = live HTTP against FastAPI | `true` |
 
@@ -121,8 +121,7 @@ The frontend ships with a centralized auth architecture ready for the FastAPI ba
 - **Auth service** — `services/auth.service.ts` exposes `login`, `registerPatient`,
   `registerDoctor`, `logout`, `getCurrentUser`, `refreshSession`, `requestPasswordReset`
   and `resetPassword`. Demo mode short-circuits to bundled identities; with
-  `NEXT_PUBLIC_DEMO_MODE=false` the same calls hit the endpoints documented in
-  **[docs/api/frontend-api-contract.md](docs/api/frontend-api-contract.md)**.
+  `NEXT_PUBLIC_DEMO_MODE=false` the same calls hit the endpoints documented in.
 - **API client** — `services/api-client.ts` is the single HTTP entry point: env-driven base
   URL, 15 s timeout, response-envelope parsing, structured errors, `credentials: "include"`
   for httpOnly cookie sessions, and a `401` broadcast that drives the global session-expiry
@@ -204,7 +203,6 @@ Execution instructions will be provided as computer vision modules are implement
 - **Frontend**: Next.js 15.5.29, React 19.0.0, TypeScript 5.7.3 (Production build verified)
 - **Frontend hardening**: `npm run type-check` ✅ (0 errors) · `npm run lint` ✅ (0 errors) ·
   `npm run build` ✅ (32 pages, all doctor/patient/admin routes behind role guards)
-- **API contract**: [docs/api/frontend-api-contract.md](docs/api/frontend-api-contract.md)
   (auth, doctors, patients, exercises, sessions, reports, analytics, appointments,
   notifications, AI endpoints with request/response and authorization rules)
 - **Backend**: FastAPI 0.162.3, Uvicorn 0.54.0, SQLAlchemy 2.1.8, Pydantic 2.14.3
